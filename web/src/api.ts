@@ -89,8 +89,20 @@ export interface PaperRecord {
     risk: number
     fall_size: number
     own: boolean
+    /** Null until the month after the call is over. */
     worst: number | null
+    fell: boolean
+    /** Saved when part of that month had already passed. */
+    late: boolean
   }[]
+  /** Only calls whose month is over, without the late ones. */
+  falls: {
+    late: number
+    warnings: number
+    falls_after: number
+    others: number
+    falls_otherwise: number
+  }
   missed: number
   dates: string[]
   model: number[]

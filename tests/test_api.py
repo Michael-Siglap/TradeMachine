@@ -230,6 +230,10 @@ def test_paper_trading_lists_the_saved_calls(client, close):
     assert call["day"] == body["dates"][0] == str(day.date())
     month = close.iloc[-30:-9]  # The 21 days after the call.
     assert call["worst"] == pytest.approx(month.min() / earlier.iloc[-1] - 1, abs=1e-3)
+    assert call["fell"] is bool(month.min() / earlier.iloc[-1] - 1 <= -call["fall_size"])
+    # It was saved just now, a month late, so it can't show anything.
+    assert call["late"] and body["falls"]["late"] == 1
+    assert body["falls"]["warnings"] == body["falls"]["others"] == 0
     assert len(body["dates"]) == len(body["model"]) == len(body["holding"]) == 31
     assert body["missed"] == 29
 

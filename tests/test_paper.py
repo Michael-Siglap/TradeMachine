@@ -120,7 +120,105 @@ def test_the_daily_script_works_without_an_interest_rate(
     assert paper_trade.main() == 0  # Or the daily job would keep trying again.
     output = capsys.readouterr()
     assert "(new)" in output.out and "No rate." in output.err
+    assert output.out.count("0 of 0") == 2  # No call's month is over yet.
+    assert "Saved late" not in output.out
     assert len(paper.read_calls("TEST")) == 1
+
+
+def test_the_daily_script_shows_what_followed_the_calls(
+    yahoo, close, monkeypatch, capsys
+):
+    falls = {"late": 6, "warnings": 12, "falls_after": 3}
+    falls |= {"others": 51, "falls_otherwise": 4}
+    monkeypatch.setattr(paper_trade, "load_market", lambda symbol: make_market(close))
+    monkeypatch.setattr(paper_trade, "interest_for", lambda market: None)
+    monkeypatch.setattr(paper_trade, "count_falls", lambda *_: falls)
+    monkeypatch.setattr("sys.argv", ["paper_trade.py", "TEST"])
+    assert paper_trade.main() == 0
+    header, row, late = capsys.readouterr().out.splitlines()
+    assert header.index("warnings") < header.index("other days")
+    assert row.split()[-6:] == ["3", "of", "12", "4", "of", "51"]
+    assert late.startswith("Saved late") and late.endswith("TEST 6")
+
+
+def test_the_daily_script_carries_on_after_a_market_that_fails(
+    yahoo, close, monkeypatch, capsys
+):
+    def load(symbol, **_):
+        if symbol == "DOWN":
+            raise YahooUnavailableError("Yahoo Finance is down.")
+        return make_market(close)
+
+    monkeypatch.setattr(paper, "load_market", load)
+    monkeypatch.setattr(paper_trade, "load_market", load)
+    monkeypatch.setattr(paper_trade, "interest_for", lambda market: None)
+    monkeypatch.setattr("sys.argv", ["paper_trade.py", "DOWN", "TEST"])
+    assert paper_trade.main() == 1  # So that the daily job tries again.
+    output = capsys.readouterr()
+    assert "Yahoo Finance is down." in output.out + output.err
+    assert "(new)" in output.out and len(paper.read_calls("TEST")) == 1
+
+
+def test_falls_are_counted_after_warnings_and_after_other_days():
+    index = days(50)
+    close = pd.Series(100.0, index, name="Close")
+    close.iloc[25:28] = 95.0  # 5% down.
+    # The fall is within the next 21 days of days 4 to 24.
+    picked = [0, 3, 4, 10, 12, 24, 25, 28, 29, 40]
+    own = [True, False, False, True, True, False, True, True, True, False]
+    save_calls(own, index[picked])
+    calls = paper.read_calls("TEST")
+    calls.loc[4, "fall_size"] = 0.1  # For this call, 5% down isn't sharp.
+    calls["saved_at"] = (index[picked] + pd.Timedelta(hours=22)).tz_localize("UTC")
+    judged = paper.judge_calls(close, calls)
+    assert judged["fell"].tolist() == [False, False, True, True, False, True, *[False] * 4]
+    # Day 28 has just had its 21 days. Day 29 is one short.
+    assert judged["worst"].isna().tolist() == [False] * 8 + [True] * 2
+    assert not judged["late"].any()
+    assert paper.count_falls(calls, judged) == {
+        "late": 0,
+        "warnings": 3,
+        "falls_after": 2,
+        "others": 5,
+        "falls_otherwise": 1,
+    }
+
+
+def test_a_fall_is_not_counted_before_its_month_is_over():
+    close = pd.Series(100.0, days(10), name="Close")
+    close.iloc[5] = 50.0
+    save_calls([False], close.index[:1])
+    calls = paper.read_calls("TEST")
+    judged = paper.judge_calls(close, calls)
+    assert judged["worst"].isna().all() and not judged["fell"].any()
+    assert sum(paper.count_falls(calls, judged).values()) == 0
+
+
+def test_a_market_without_calls_has_nothing_to_count():
+    calls = paper.read_calls("TEST")
+    judged = paper.judge_calls(pd.Series(1.0, days(40)), calls)
+    assert judged.empty and sum(paper.count_falls(calls, judged).values()) == 0
+
+
+@pytest.mark.parametrize(
+    ("day", "trade_after", "saved_at", "late"),
+    [
+        ("2024-01-04", "2024-01-04", "2024-01-04T22:00", False),
+        ("2024-01-04", "2024-01-04", "2024-01-05T10:00", False),  # Friday morning.
+        ("2024-01-04", "2024-01-05", "2024-01-05T22:00", True),  # Friday has closed.
+        ("2024-01-04", "2024-01-04", "2024-01-06T10:00", True),  # Yahoo lacks Friday.
+        ("2024-01-05", "2024-01-07", "2024-01-07T10:00", False),  # A weekend.
+    ],
+)
+def test_a_call_is_late_once_a_later_close_was_known(day, trade_after, saved_at, late):
+    close = pd.Series(1.0, days(40), name="Close")
+    save_calls([False], pd.DatetimeIndex([day]), pd.DatetimeIndex([trade_after]))
+    calls = paper.read_calls("TEST")
+    calls["saved_at"] = pd.DatetimeIndex([saved_at]).tz_localize("UTC")
+    judged = paper.judge_calls(close, calls)
+    assert judged["late"].tolist() == [late]
+    falls = paper.count_falls(calls, judged)
+    assert falls["late"] == late and falls["warnings"] == (not late)
 
 
 def test_if_a_day_is_saved_twice_at_once_the_first_call_counts():

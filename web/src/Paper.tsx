@@ -5,8 +5,7 @@ import { longDate, moment, money, percent, riskNear, shortDate } from './format'
 import { Growth } from './Growth'
 
 const CHECK_AGAIN = 5000
-const MONTH = 21 // Fewer days than this are too few to draw.
-const YEAR = 252
+const MONTH = 21 // Trading days. Fewer than this are too few to draw.
 
 interface Props {
   symbol: string
@@ -79,12 +78,11 @@ export const Paper = memo(function Paper({ symbol, market }: Props) {
         </>
       )}
       <div className="notes">
-        {days > 0 && days < YEAR && (
-          <p>
-            {days === 1 ? 'One trading day is' : `${days} trading days are`} far too few to tell
-            skill from luck.
-          </p>
-        )}
+        <p>{soFar(record)}</p>
+        <p>
+          Even the eight built-in markets together would need about ten years of calls for a fair
+          chance of telling skill from luck. One market alone would usually need longer.
+        </p>
         {missed > 0 && (
           <p>
             It missed {missed === 1 ? 'one day' : `${missed} days`}, when nothing was running to
@@ -127,7 +125,7 @@ export const Paper = memo(function Paper({ symbol, market }: Props) {
                     <td className="saved">{moment(call.saved_at)}</td>
                     <td>{riskNear(call.risk, limit)}</td>
                     <td>{call.own ? 'Own' : 'Cash'}</td>
-                    <td>{whatFollowed(call.worst, call.fall_size)}</td>
+                    <td>{whatFollowed(call)}</td>
                   </tr>
                 ))}
               </tbody>
@@ -139,8 +137,37 @@ export const Paper = memo(function Paper({ symbol, market }: Props) {
   )
 })
 
-function whatFollowed(worst: number | null, fall: number) {
-  if (worst === null) return 'Not over yet'
-  if (worst <= -fall) return `Fell ${percent(-worst)}`
-  return worst < 0 ? `Dipped ${percent(-worst, 1)}` : 'Never lower'
+/** How often falls followed the calls. It is too early to say more than that. */
+function soFar({ calls, falls }: PaperRecord) {
+  const { late, warnings, falls_after, others, falls_otherwise } = falls
+  const fall = `${percent(calls[0].fall_size)} fall`
+  const over = warnings + others
+  const uncounted = late
+    ? ` ${late === 1 ? 'One call was' : `${late} calls were`} saved after part of the month had passed, and ${late === 1 ? 'isn’t' : 'aren’t'} counted.`
+    : ''
+  if (over === 0 && calls.some((call) => call.worst !== null)) {
+    return `No call can be counted yet.${uncounted}`
+  }
+  if (over === 0) {
+    return `No call’s month is over yet. It takes ${MONTH} trading days to see whether a ${fall} follows.${uncounted}`
+  }
+  if (over === 1) {
+    const fell = falls_after + falls_otherwise === 1
+    return `One call’s month is over. It was ${warnings ? 'a warning' : 'not a warning'}, and ${fell ? 'a' : 'no'} ${fall} followed.${uncounted}`
+  }
+  const followed =
+    warnings === 0
+      ? `a ${fall} followed ${falls_otherwise} of them. None was a warning.`
+      : others === 0
+        ? `a ${fall} followed ${falls_after} of them. All were warnings.`
+        : `a ${fall} followed ${falls_after} of the ${warnings} with a warning and ${falls_otherwise} of the ${others} without.`
+  const separate = Math.max(1, Math.round(over / MONTH))
+  return `Of the ${over} calls whose month is over, ${followed} Neighbouring days share most of their month, so that is worth about ${separate === 1 ? 'one separate result' : `${separate} separate results`}.${uncounted}`
+}
+
+function whatFollowed({ worst, fell, late }: PaperRecord['calls'][number]) {
+  const note = late ? ', saved late' : ''
+  if (worst === null) return `Not over yet${note}`
+  if (fell) return `Fell ${percent(-worst)}${note}`
+  return (worst < 0 ? `Dipped ${percent(-worst, 1)}` : 'Never lower') + note
 }

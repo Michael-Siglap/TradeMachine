@@ -133,7 +133,7 @@ The VIX is the size of swing that options traders expect in the S&P 500 over the
 | Three swings | 7.3% | 12.0% | 3.6% | 7.6% |
 | Three swings and the VIX | 7.3% | 11.5% | 3.6% | 7.5% |
 
-Adding the VIX made no real difference, so it was not added to the app. For the S&P 500, it mostly repeats what recent swings already show. For the other two, it says less about the next month than their own swings do. Run `python scripts/vix_test.py` to see the full result and the rules.
+Adding the VIX made no real difference, so it was not added to the app. For the S&P 500, it mostly repeats what recent swings already show. For the other two, it says less about the next month than their own swings do. Run `python scripts/vix_test.py` to see the full result. The rules are at the top of that file.
 
 The same test says something about the first model, which had never been tried on those years either:
 
@@ -142,23 +142,50 @@ The same test says something about the first model, which had never been tried o
 
 What counted as a sharp fall was smaller in this test, 2% to 5%, because it is set from the calm years at the start.
 
+### Tried on eight new markets
+
+The model was built while looking at the app's eight markets, so its results there flatter it. In January 2027 it was tried once, unchanged, on eight markets this project had never used. The question was whether its risk was higher before sharp falls than before other days, and the rules were written down before anyone saw a result.
+
+**It was.** On average its risk was 2.7 points higher before falls than before other days (2.2 on the app's own markets). That stayed above zero in all 10,000 resamples, and 95% was the pass mark.
+
+| 2011 to 2026 | After a warning | On other days | Days with a warning | Told apart by the model | Told apart by last month's swing |
+| --- | --- | --- | --- | --- | --- |
+| FTSE 100 | 21% | 13% | 10% | 57% | 58% |
+| DAX | 27% | 19% | 27% | 61% | 64% |
+| Hang Seng | 32% | 28% | 48% | 54% | 58% |
+| Sensex | 24% | 14% | 18% | 59% | 64% |
+| Exxon Mobil | 33% | 26% | 54% | 54% | 60% |
+| General Electric | 29% | 12% | 11% | 68% | 69% |
+| Copper | 11% | 8% | 1% | 48% | 53% |
+| Natural gas | 35% | 17% | 11% | 67% | 73% |
+
+"After a warning" and "On other days" show how often a sharp fall followed within a month. "Told apart" is how often a day before a fall got a higher value than a day before none, where guessing gives 50%. Taken one at a time, only the gaps for General Electric and natural gas are unlikely to be luck, by the same rule as in the first table.
+
+- **A simpler guess did better.** The typical daily swing over the last month told the days apart better than the model in all eight markets, and in seven of the app's own eight. So most of what the model knows is probably that rough months tend to follow rough months. A swing isn't a percentage, but it can be turned into one: in the VIX test above, three swings did about as well as this model.
+- **Its percentages were only slightly better than the usual rate.** They had 3.2% less error on average (2.6% on the app's own markets), but more error for Exxon Mobil and copper. For copper its risk was no higher before falls than before other days.
+- **Acting on the warnings still didn't pay.** In seven of the eight, moving to cash on every warning made less than always owning the same share. The exception was natural gas, whose prices jump between contracts in ways nobody could have earned.
+- **It isn't final proof.** These markets went through the same crises as the app's. Only calls saved in advance can settle it.
+
+Run `python scripts/new_markets_test.py` to see the full result. The rules are at the top of that file.
+
 ### If you try another model
 
-Don't judge it on years and markets that have been seen: 2011 to 2026 for the eight built-in markets, and 1993 to 2006 for the three above. Use other markets, or wait for new days.
+Don't judge it on years and markets that have been seen: 2011 to 2026 for the eight built-in markets, 2011 to 2026 for the eight new ones above, and 1993 to 2006 for the three in the VIX test. Use other markets, or wait for new days. Compare it with last month's swing as well as with this model.
 
 ## Paper Trading
 
 A backtest is easy to fool, because its author already knows what happened. Paper trading isn't: each day's call is saved before its outcome is known, and a pretend $10,000 per market follows the saved calls.
 
-- **Saving calls:** the app does this by itself while `python scripts/serve.py` is running. Without it, run `python scripts/paper_trade.py` once a day after the markets close.
+- **Saving calls:** the app does this by itself while `python scripts/serve.py` is running. Without it, run `python scripts/paper_trade.py` once a day, in the New York morning before the stock market opens. In the evening there, Yahoo hasn't finished gold's day yet, so every gold call would be a day late and wouldn't be counted.
 - **Adding a market:** the eight built-in markets are always followed. Run `python scripts/paper_trade.py MSFT` to add another.
 - **No hindsight:** a saved call is never changed, and it trades at the first close that hadn't happened yet when it was saved. Changing the model later doesn't change its record.
+- **What followed:** the app counts how often a sharp fall followed a warning, and how often one followed the other days. A call counts once its month is over, and only if it was saved before any of that month had passed.
 - **Missed days:** if nothing was running, there is no call for that day. The account keeps what it owned.
 - **Settings:** it always moves to cash at 30% risk, whatever level is set in the app. Trades cost 0.05%, and cash earns interest as described [above](#how-it-is-tested).
 
 The record is kept in `paper/`, one file per market. It can't be downloaded again like prices can, and git ignores it, so back it up if you care about it.
 
-Be patient: even years of calls may not be enough to tell skill from luck.
+Be patient. Neighbouring days share most of their month, and markets tend to fall together, so a year of daily calls in all eight markets holds only about 30 separate results. Trying this out on past prices suggests that even a model as good as this one looked would need about ten years of calls for a better than even chance of showing that it isn't luck. One market alone would usually need longer. That is why the app counts and gives no verdict.
 
 ## Project Layout
 

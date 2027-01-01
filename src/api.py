@@ -37,7 +37,13 @@ from src.data import (
 )
 from src.features import FEATURES, YEAR
 from src.model import Forecast, walk_forward
-from src.paper import follow_calls, is_followed, read_calls
+from src.paper import (
+    count_falls,
+    follow_calls,
+    is_followed,
+    judge_calls,
+    read_calls,
+)
 
 WEB_BUILD = Path(__file__).resolve().parents[1] / "web" / "dist"
 RETRY_YAHOO_AFTER = timedelta(minutes=1)
@@ -222,7 +228,7 @@ def paper(symbol: str) -> JSONResponse:
         calls = read_calls(symbol)
         interest = _interest(loaded.market)
         account = follow_calls(loaded.forecast.close, calls, interest)
-        worst = loaded.forecast.worst.reindex(calls["day"])
+        judged = judge_calls(loaded.forecast.close, calls)
     return JSONResponse(
         {
             "followed": is_followed(symbol),
@@ -234,10 +240,18 @@ def paper(symbol: str) -> JSONResponse:
                     "risk": call.risk,
                     "fall_size": call.fall_size,
                     "own": bool(call.own),
-                    "worst": after,
+                    "worst": worst,
+                    "fell": bool(after.fell),
+                    "late": bool(after.late),
                 }
-                for call, after in zip(calls.itertuples(), _numbers(worst))
+                for call, after, worst in zip(
+                    calls.itertuples(),
+                    judged.itertuples(),
+                    _numbers(judged["worst"]),
+                    strict=True,
+                )
             ],
+            "falls": count_falls(calls, judged),
             "missed": account.missed if account else 0,
             "dates": _days(account.result.model.index) if account else [],
             "model": _numbers(account.result.model, 2) if account else [],

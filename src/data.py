@@ -129,7 +129,8 @@ def last_closed_day(market: Market, now: datetime) -> date:
         # Nothing says when this market closes, so today may be over already.
         return max(last, now.astimezone(timezone.utc).date())
     day, closes = session["start"].date(), session["end"]
-    if market.kind == "FUTURE":
+    # Yahoo labels some futures ALTSYMBOL, so look at the symbol too.
+    if market.kind == "FUTURE" or market.symbol.endswith("=F"):
         # Yahoo says futures trade until midnight. In fact they stop at 17:00.
         closes = min(closes, session["start"].normalize() + pd.Timedelta(hours=17))
     return max(last, day) if now >= closes else last
