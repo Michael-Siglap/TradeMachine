@@ -116,7 +116,7 @@ npm test
 
 The `playwright install` step is only needed the first time and after Playwright is updated. If Python isn't called `python` on your computer, set `PYTHON` to its full path.
 
-Both sets of tests use made-up prices, so neither needs Yahoo Finance.
+Both sets of tests use made-up prices, so neither needs Yahoo Finance. GitHub runs both on every pull request.
 
 To work on the web app with live reloading, run `python scripts/serve.py` in one terminal and `npm run dev` inside `web/` in another.
 
