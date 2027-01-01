@@ -1,0 +1,9 @@
+# Older versions of yfinance are blocked by Yahoo Finance.
+yfinance>=1.9
+pandas>=2.2
+numpy>=1.26
+scikit-learn>=1.9
+threadpoolctl>=3.5
+matplotlib>=3.8
+fastapi>=0.170
+uvicorn>=0.58

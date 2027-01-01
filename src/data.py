@@ -1,0 +1,182 @@
+"""Daily market prices from Yahoo Finance, cached in the data/ folder."""
+
+from __future__ import annotations
+
+import json
+import re
+from dataclasses import dataclass, replace
+from datetime import datetime, timedelta, timezone
+from pathlib import Path
+
+import pandas as pd
+import yfinance as yf
+from yfinance.exceptions import YFTickerMissingError
+
+DATA_DIR = Path(__file__).resolve().parents[1] / "data"
+HISTORY_YEARS = 20
+CACHE_LIFETIME = timedelta(hours=1)
+COLUMNS = ["Open", "High", "Low", "Close", "Volume"]
+
+# Symbols become file names, so nothing that could be a path gets through.
+SYMBOL_PATTERN = re.compile(r"[A-Z0-9^][A-Z0-9^.=\-]{0,19}")
+
+# Yahoo names futures after the current contract ("Gold Feb 27"), which is
+# misleading for a 20-year history, so the built-in markets have fixed names.
+MARKETS = {
+    "^GSPC": "S&P 500",
+    "^NDX": "Nasdaq-100",
+    "^RUT": "Russell 2000",
+    "^N225": "Nikkei 225",
+    "AAPL": "Apple",
+    "NVDA": "Nvidia",
+    "GC=F": "Gold",
+    "BTC-USD": "Bitcoin",
+}
+
+
+class MarketError(Exception):
+    """A market can't be shown. The message is written for the user."""
+
+
+class UnknownMarketError(MarketError):
+    """The symbol is malformed, or Yahoo Finance does not know it."""
+
+
+class YahooUnavailableError(MarketError):
+    """Yahoo Finance did not return prices, and there is no saved copy."""
+
+
+class UnsuitableMarketError(MarketError):
+    """The prices loaded, but the model can't be trained on them."""
+
+
+@dataclass(frozen=True)
+class Market:
+    """A market and its daily prices, adjusted for splits and dividends."""
+
+    symbol: str
+    name: str
+    kind: str  # Yahoo's type, such as INDEX, EQUITY or CRYPTOCURRENCY.
+    currency: str
+    prices: pd.DataFrame
+    fetched_at: datetime
+    stale: bool = False  # True when Yahoo failed and an older copy was used.
+
+
+def load_market(symbol: str, refresh: bool = False) -> Market:
+    """Return a market's prices, using the cached copy if it is recent.
+
+    If Yahoo cannot be reached, an older cached copy is returned with
+    ``stale`` set, so a bad connection does not take the app down.
+    """
+    symbol = normalize_symbol(symbol)
+    cached = _read_cache(symbol)
+    if cached and not refresh and _is_recent(cached):
+        return cached
+    try:
+        market = _fetch(symbol)
+    except YahooUnavailableError:
+        if cached is None:
+            raise
+        return replace(cached, stale=True)
+    _write_cache(market)
+    return market
+
+
+def normalize_symbol(symbol: str) -> str:
+    """Return the symbol in Yahoo's upper-case form, or raise if malformed."""
+    cleaned = symbol.strip().upper()
+    if not SYMBOL_PATTERN.fullmatch(cleaned):
+        raise UnknownMarketError(
+            f'"{symbol.strip()[:20]}" isn\'t a valid Yahoo Finance symbol. '
+            "Try one like AAPL or ^GSPC."
+        )
+    return cleaned
+
+
+def drop_unfinished_session(
+    prices: pd.DataFrame, session: dict | None, now: pd.Timestamp
+) -> pd.DataFrame:
+    """Drop the last row if its trading session is still running.
+
+    Yahoo includes today's price so far as if it were a full day. The model
+    only works with completed days, so that row would skew its call.
+    """
+    if not session or prices.empty:
+        return prices
+    start, end = session["start"], session["end"]
+    still_open = now < end and prices.index[-1].date() == start.date()
+    return prices.iloc[:-1] if still_open else prices
+
+
+def _fetch(symbol: str) -> Market:
+    start = datetime.now(timezone.utc) - timedelta(days=365.25 * HISTORY_YEARS)
+    ticker = yf.Ticker(symbol)
+    try:
+        prices = ticker.history(start=start.strftime("%Y-%m-%d"), raise_errors=True)
+        details = ticker.history_metadata or {}
+    except YFTickerMissingError as error:
+        raise UnknownMarketError(
+            f'Yahoo Finance has no prices for "{symbol}". Check the symbol.'
+        ) from error
+    except Exception as error:  # yfinance surfaces many network error types.
+        raise YahooUnavailableError(
+            f"Yahoo Finance didn't return prices for {symbol}. "
+            "Try again in a minute."
+        ) from error
+
+    session = (details.get("currentTradingPeriod") or {}).get("regular")
+    prices = drop_unfinished_session(prices, session, pd.Timestamp.now("UTC"))
+    prices = prices[COLUMNS].dropna(subset=["Close"])
+    prices = prices[~prices.index.duplicated(keep="last")]
+    # Keep the exchange's own calendar date and drop the clock time.
+    prices.index = pd.DatetimeIndex(prices.index.date, name="Date")
+
+    return Market(
+        symbol=symbol,
+        name=MARKETS.get(symbol) or (details.get("shortName") or symbol).strip(),
+        kind=details.get("instrumentType") or "",
+        currency=details.get("currency") or "",
+        prices=prices,
+        fetched_at=datetime.now(timezone.utc),
+    )
+
+
+def _is_recent(market: Market) -> bool:
+    return datetime.now(timezone.utc) - market.fetched_at < CACHE_LIFETIME
+
+
+def _read_cache(symbol: str) -> Market | None:
+    try:
+        details = json.loads((DATA_DIR / f"{symbol}.json").read_text())
+        prices = pd.read_csv(
+            DATA_DIR / f"{symbol}.csv", index_col="Date", parse_dates=["Date"]
+        )
+        return Market(
+            symbol=symbol,
+            name=details["name"],
+            kind=details["kind"],
+            currency=details["currency"],
+            prices=prices,
+            fetched_at=datetime.fromisoformat(details["fetched_at"]),
+        )
+    except (OSError, ValueError, KeyError):
+        return None  # Missing or damaged cache: fetch again.
+
+
+def _write_cache(market: Market) -> None:
+    DATA_DIR.mkdir(exist_ok=True)
+    details = {
+        "name": market.name,
+        "kind": market.kind,
+        "currency": market.currency,
+        "fetched_at": market.fetched_at.isoformat(),
+    }
+    # Write then rename, so a crash never leaves a half-written file behind.
+    for suffix, text in (
+        ("csv", market.prices.to_csv()),
+        ("json", json.dumps(details, indent=2)),
+    ):
+        partial = DATA_DIR / f"{market.symbol}.{suffix}.partial"
+        partial.write_text(text)
+        partial.replace(DATA_DIR / f"{market.symbol}.{suffix}")

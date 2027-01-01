@@ -1,0 +1,19 @@
+"""Made-up prices for the tests, so that none of them need the internet."""
+
+import numpy as np
+import pandas as pd
+import pytest
+
+
+def make_prices(days: int = 1700, seed: int = 7) -> pd.Series:
+    """Random prices that alternate between calm and stormy months."""
+    rng = np.random.default_rng(seed)
+    stormy = np.repeat(rng.random(days // 21 + 1) < 0.3, 21)[:days]
+    moves = rng.normal(0.0004, np.where(stormy, 0.022, 0.008))
+    index = pd.bdate_range("2015-01-01", periods=days, name="Date")
+    return pd.Series(100 * np.exp(moves.cumsum()), index, name="Close")
+
+
+@pytest.fixture(scope="session")
+def close() -> pd.Series:
+    return make_prices()

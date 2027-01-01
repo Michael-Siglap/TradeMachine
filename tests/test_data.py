@@ -1,0 +1,92 @@
+from datetime import datetime, timedelta, timezone
+
+import pandas as pd
+import pytest
+
+from src import data
+from src.data import (
+    Market,
+    UnknownMarketError,
+    YahooUnavailableError,
+    drop_unfinished_session,
+    load_market,
+    normalize_symbol,
+)
+
+
+def make_market(hours_old: float) -> Market:
+    index = pd.DatetimeIndex(["2024-01-02", "2024-01-03"], name="Date")
+    return Market(
+        symbol="TEST",
+        name="Test & Co",
+        kind="EQUITY",
+        currency="USD",
+        prices=pd.DataFrame({c: [1.5, 2.25] for c in data.COLUMNS}, index),
+        fetched_at=datetime.now(timezone.utc) - timedelta(hours=hours_old),
+    )
+
+
+@pytest.fixture(autouse=True)
+def temporary_cache(tmp_path, monkeypatch):
+    monkeypatch.setattr(data, "DATA_DIR", tmp_path)
+
+
+def yahoo_is_down(symbol):
+    raise YahooUnavailableError("down")
+
+
+@pytest.mark.parametrize("symbol", ["^GSPC", "BTC-USD", "GC=F", "7203.T", " aapl\n"])
+def test_real_symbols_are_accepted(symbol):
+    assert normalize_symbol(symbol) == symbol.strip().upper()
+
+
+@pytest.mark.parametrize(
+    "symbol", ["", "..", "../etc/passwd", "A/B", "A\\B", "A B", "A\nB", "X" * 21, "a%2f"]
+)
+def test_anything_that_could_be_a_path_is_rejected(symbol):
+    with pytest.raises(UnknownMarketError):
+        normalize_symbol(symbol)
+
+
+def test_recent_prices_come_from_the_cache(monkeypatch):
+    data._write_cache(make_market(hours_old=0.5))
+    monkeypatch.setattr(data, "_fetch", yahoo_is_down)
+    market = load_market("test")
+    assert not market.stale
+    assert market.name == "Test & Co"
+    pd.testing.assert_frame_equal(market.prices, make_market(0).prices, check_freq=False)
+
+
+def test_old_prices_are_used_and_marked_when_yahoo_is_down(monkeypatch):
+    data._write_cache(make_market(hours_old=30))
+    monkeypatch.setattr(data, "_fetch", yahoo_is_down)
+    assert load_market("TEST").stale
+
+
+def test_yahoo_being_down_with_nothing_saved_is_an_error(monkeypatch):
+    monkeypatch.setattr(data, "_fetch", yahoo_is_down)
+    with pytest.raises(YahooUnavailableError):
+        load_market("TEST")
+
+
+def test_a_damaged_cache_is_fetched_again(monkeypatch, tmp_path):
+    data._write_cache(make_market(hours_old=0.5))
+    (tmp_path / "TEST.json").write_text("{not json")
+    fresh = make_market(hours_old=0)
+    monkeypatch.setattr(data, "_fetch", lambda symbol: fresh)
+    assert load_market("TEST") is fresh
+
+
+@pytest.mark.parametrize(
+    ("now", "rows"), [("2024-01-03 15:59", 1), ("2024-01-03 16:00", 2)]
+)
+def test_a_day_counts_only_once_its_session_has_closed(now, rows):
+    zone = "America/New_York"
+    index = pd.DatetimeIndex(["2024-01-02", "2024-01-03"], tz=zone)
+    session = {
+        "start": pd.Timestamp("2024-01-03 09:30", tz=zone),
+        "end": pd.Timestamp("2024-01-03 16:00", tz=zone),
+    }
+    prices = pd.DataFrame({"Close": [1.0, 2.0]}, index)
+    now = pd.Timestamp(now, tz=zone).tz_convert("UTC")
+    assert len(drop_unfinished_session(prices, session, now)) == rows

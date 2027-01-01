@@ -161,3 +161,6 @@ cython_debug/
 
 # TradeMachine
 /ml_trade_env/
+/data/
+node_modules/
+.DS_Store
