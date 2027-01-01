@@ -1,9 +1,9 @@
 import { useEffect, useRef, type KeyboardEvent, type PointerEvent, type RefObject } from 'react'
 
 import type { Forecast } from './api'
-import { monthName, percent, price, shortDate } from './format'
+import { percent, price, shortDate } from './format'
 import { drawMountain, drawRisk, priceScale, shapeOf, type Shape } from './mountain'
-import { clamp, logTicks } from './scale'
+import { clamp, dateTicks, logTicks } from './scale'
 import { useSize } from './useSize'
 
 export const RANGES = { '1 year': 252, '5 years': 1260, All: Infinity }
@@ -192,27 +192,6 @@ export function Tape(props: Props) {
       </div>
     </div>
   )
-}
-
-/** Years, or months when zoomed in, spaced so the labels never touch. */
-function dateTicks(dates: string[], from: number, width: number) {
-  const months = dates.length - from < 400
-  const starts: { day: number; label: string }[] = []
-  for (let day = from + 1; day < dates.length; day++) {
-    const unit = months ? 7 : 4
-    if (dates[day].slice(0, unit) === dates[day - 1].slice(0, unit)) continue
-    starts.push({
-      day,
-      label: months && !dates[day].startsWith('01', 5) ? monthName(dates[day]) : dates[day].slice(0, 4),
-    })
-  }
-  const every = Math.max(1, Math.ceil(starts.length / Math.max(1, width / 72)))
-  // Leave out any label that would run off either end.
-  const fits = (day: number) => {
-    const x = ((day - from) / (dates.length - from)) * width
-    return x > 20 && x < width - 20
-  }
-  return starts.filter((start, i) => i % every === 0 && fits(start.day))
 }
 
 interface Morph {

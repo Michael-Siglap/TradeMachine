@@ -33,6 +33,7 @@ from src.data import (
 )
 from src.features import FEATURES, YEAR
 from src.model import Forecast, walk_forward
+from src.paper import follow_calls, is_followed, read_calls
 
 WEB_BUILD = Path(__file__).resolve().parents[1] / "web" / "dist"
 RETRY_YAHOO_AFTER = timedelta(minutes=1)
@@ -160,6 +161,37 @@ def backtest(
                 }
                 for trade in result.trades.itertuples()
             ],
+        }
+    )
+
+
+@app.get("/api/markets/{symbol:path}/paper")
+def paper(symbol: str) -> JSONResponse:
+    """The calls saved as they were made, and what following them has made."""
+    forecast = _load(symbol).forecast
+    symbol = normalize_symbol(symbol)
+    calls = read_calls(symbol)
+    account = follow_calls(forecast.close, calls)
+    worst = forecast.worst.reindex(calls["day"])
+    return JSONResponse(
+        {
+            "followed": is_followed(symbol),
+            "limit": DEFAULT_LIMIT,
+            "calls": [
+                {
+                    "day": str(call.day.date()),
+                    "saved_at": call.saved_at.isoformat(),
+                    "risk": call.risk,
+                    "fall_size": call.fall_size,
+                    "own": bool(call.own),
+                    "worst": after,
+                }
+                for call, after in zip(calls.itertuples(), _numbers(worst))
+            ],
+            "missed": account.missed if account else 0,
+            "dates": _days(account.result.model.index) if account else [],
+            "model": _numbers(account.result.model, 2) if account else [],
+            "holding": _numbers(account.result.holding, 2) if account else [],
         }
     )
 

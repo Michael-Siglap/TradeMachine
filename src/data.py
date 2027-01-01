@@ -5,7 +5,7 @@ from __future__ import annotations
 import json
 import re
 from dataclasses import dataclass, replace
-from datetime import datetime, timedelta, timezone
+from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 
 import pandas as pd
@@ -61,6 +61,9 @@ class Market:
     prices: pd.DataFrame
     fetched_at: datetime
     stale: bool = False  # True when Yahoo failed and an older copy was used.
+    # The last day whose closing price could be known by now, even if Yahoo
+    # hasn't published it yet. None for a saved copy, where it can't be told.
+    closed_through: date | None = None
 
 
 def load_market(symbol: str, refresh: bool = False) -> Market:
@@ -109,6 +112,24 @@ def drop_unfinished_session(
     return prices.iloc[:-1] if still_open else prices
 
 
+def last_closed_day(
+    prices: pd.DataFrame, session: dict | None, kind: str, now: pd.Timestamp
+) -> date:
+    """Return the last day whose closing price could already be known.
+
+    That is usually the last day in ``prices``, which holds only completed
+    days. It is the day after if that session has ended but Yahoo is late.
+    """
+    last = prices.index[-1].date()
+    if not session or session["start"].date() <= last:
+        return last
+    closes = session["end"]
+    if kind == "FUTURE":
+        # Yahoo says futures trade until midnight. In fact they stop at 17:00.
+        closes = min(closes, session["start"].normalize() + pd.Timedelta(hours=17))
+    return session["start"].date() if now >= closes else last
+
+
 def _fetch(symbol: str) -> Market:
     start = datetime.now(timezone.utc) - timedelta(days=365.25 * HISTORY_YEARS)
     ticker = yf.Ticker(symbol)
@@ -126,19 +147,22 @@ def _fetch(symbol: str) -> Market:
         ) from error
 
     session = (details.get("currentTradingPeriod") or {}).get("regular")
-    prices = drop_unfinished_session(prices, session, pd.Timestamp.now("UTC"))
+    now = pd.Timestamp.now("UTC")
+    prices = drop_unfinished_session(prices, session, now)
     prices = prices[COLUMNS].dropna(subset=["Close"])
     prices = prices[~prices.index.duplicated(keep="last")]
     # Keep the exchange's own calendar date and drop the clock time.
     prices.index = pd.DatetimeIndex(prices.index.date, name="Date")
+    kind = details.get("instrumentType") or ""
 
     return Market(
         symbol=symbol,
         name=MARKETS.get(symbol) or (details.get("shortName") or symbol).strip(),
-        kind=details.get("instrumentType") or "",
+        kind=kind,
         currency=details.get("currency") or "",
         prices=prices,
         fetched_at=datetime.now(timezone.utc),
+        closed_through=last_closed_day(prices, session, kind, now),
     )
 
 

@@ -2,32 +2,35 @@ import { memo, useState, type PointerEvent } from 'react'
 
 import type { Backtest } from './api'
 import { money, shortDate, shortMoney } from './format'
-import { clamp, roundTicks } from './scale'
+import { clamp, dateTicks, roundTicks } from './scale'
 import { useSize } from './useSize'
 
 interface Props {
   dates: string[]
-  backtest: Backtest
+  backtest: Pick<Backtest, 'model' | 'holding'>
+  /** Start the axis just below the lowest value, for a short record. */
+  zoom?: boolean
 }
 
-const LEFT = 52
 const BOTTOM = 32
 const TOP = 12
 const LABEL_GAP = 46 // Two end labels closer than this would touch.
 
 /** $10,000 over time: following the model, next to simply holding. */
-export const Growth = memo(function Growth({ dates, backtest }: Props) {
+export const Growth = memo(function Growth({ dates, backtest, zoom }: Props) {
   const [box, { width, height }] = useSize<HTMLDivElement>()
   const [hovered, setHovered] = useState<number | null>(null)
   const { model, holding } = backtest
   const days = model.length
+  const left = zoom ? 72 : 52 // Zoomed in, the labels need every digit.
   const right = width < 560 ? 0 : 128
-  const plotWidth = Math.max(1, width - LEFT - right)
+  const plotWidth = Math.max(1, width - left - right)
   const plotHeight = Math.max(1, height - TOP - BOTTOM)
 
-  const top = Math.max(...model, ...holding) * 1.02
-  const x = (day: number) => LEFT + (day / (days - 1)) * plotWidth
-  const y = (value: number) => TOP + (1 - value / top) * plotHeight
+  const top = Math.max(...model, ...holding) * (zoom ? 1.005 : 1.02)
+  const low = zoom ? Math.min(...model, ...holding) * 0.995 : 0
+  const x = (day: number) => left + (day / (days - 1)) * plotWidth
+  const y = (value: number) => TOP + (1 - (value - low) / (top - low)) * plotHeight
   const line = (values: number[]) => {
     const stride = Math.max(1, Math.floor(days / plotWidth))
     let path = ''
@@ -48,11 +51,9 @@ export const Growth = memo(function Growth({ dates, backtest }: Props) {
   ]
 
   const onMove = (event: PointerEvent<SVGSVGElement>) => {
-    const along = (event.clientX - event.currentTarget.getBoundingClientRect().left - LEFT) / plotWidth
+    const along = (event.clientX - event.currentTarget.getBoundingClientRect().left - left) / plotWidth
     setHovered(clamp(Math.round(along * last), 0, last))
   }
-  const years = yearStarts(dates)
-  const every = Math.ceil(years.length / Math.max(1, plotWidth / 64))
 
   return (
     <figure className="growth">
@@ -71,23 +72,19 @@ export const Growth = memo(function Growth({ dates, backtest }: Props) {
             onPointerDown={onMove}
             onPointerLeave={() => setHovered(null)}
           >
-            {roundTicks(0, top, 4).map((tick) => (
+            {roundTicks(low, top, 4).map((tick) => (
               <g key={tick}>
-                <line className="grid" x1={LEFT} x2={LEFT + plotWidth} y1={y(tick)} y2={y(tick)} />
-                <text x={LEFT - 10} y={y(tick)} dy="0.35em" textAnchor="end">
-                  {shortMoney(tick)}
+                <line className="grid" x1={left} x2={left + plotWidth} y1={y(tick)} y2={y(tick)} />
+                <text x={left - 10} y={y(tick)} dy="0.35em" textAnchor="end">
+                  {zoom ? money(tick) : shortMoney(tick)}
                 </text>
               </g>
             ))}
-            {years.map(
-              (year, i) =>
-                i % every === 0 &&
-                x(year.day) < LEFT + plotWidth - 20 && (
-                  <text key={year.label} x={x(year.day)} y={height - 8}>
-                    {year.label}
-                  </text>
-                ),
-            )}
+            {dateTicks(dates, 0, plotWidth).map((tick) => (
+              <text key={tick.day} x={x(tick.day)} y={height - 8}>
+                {tick.label}
+              </text>
+            ))}
             <path className="holding" d={line(holding)} />
             <path className="model" d={line(model)} />
             {right > 0 &&
@@ -95,12 +92,12 @@ export const Growth = memo(function Growth({ dates, backtest }: Props) {
                 <g key={end.name}>
                   <path
                     className="leader"
-                    d={`M${LEFT + plotWidth + 6},${end.at}L${LEFT + plotWidth + 16},${end.label}`}
+                    d={`M${left + plotWidth + 6},${end.at}L${left + plotWidth + 16},${end.label}`}
                   />
-                  <text className="end" x={LEFT + plotWidth + 22} y={end.label} dy="-0.2em">
+                  <text className="end" x={left + plotWidth + 22} y={end.label} dy="-0.2em">
                     {money(end.value)}
                   </text>
-                  <text x={LEFT + plotWidth + 22} y={end.label} dy="1.1em">
+                  <text x={left + plotWidth + 22} y={end.label} dy="1.1em">
                     {end.name}
                   </text>
                 </g>
@@ -132,12 +129,3 @@ export const Growth = memo(function Growth({ dates, backtest }: Props) {
     </figure>
   )
 })
-
-function yearStarts(dates: string[]) {
-  const starts: { day: number; label: string }[] = []
-  for (let day = 1; day < dates.length; day++) {
-    const label = dates[day].slice(0, 4)
-    if (label !== dates[day - 1].slice(0, 4)) starts.push({ day, label })
-  }
-  return starts
-}

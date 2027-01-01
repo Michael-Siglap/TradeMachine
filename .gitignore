@@ -162,6 +162,7 @@ cython_debug/
 # TradeMachine
 /ml_trade_env/
 /data/
+/paper/
 node_modules/
 /web/test-results/
 .DS_Store

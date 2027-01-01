@@ -54,6 +54,24 @@ export interface Backtest {
   trades: { bought: string; sold: string | null; gain: number }[]
 }
 
+/** One entry per trading day since the first call in dates, model and holding. */
+export interface PaperRecord {
+  followed: boolean
+  limit: number
+  calls: {
+    day: string
+    saved_at: string
+    risk: number
+    fall_size: number
+    own: boolean
+    worst: number | null
+  }[]
+  missed: number
+  dates: string[]
+  model: number[]
+  holding: number[]
+}
+
 const UNREACHABLE =
   'The app can’t reach its server. Check that scripts/serve.py is still running.'
 

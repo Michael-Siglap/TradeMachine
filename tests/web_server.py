@@ -5,13 +5,15 @@ that can go wrong, so those can be tested without the internet too.
 """
 
 import argparse
+import tempfile
 from dataclasses import replace
 from datetime import datetime, timezone
+from pathlib import Path
 
 import pandas as pd
 import uvicorn
 
-from src import api
+from src import api, paper
 from src.data import (
     COLUMNS,
     MARKETS,
@@ -19,6 +21,7 @@ from src.data import (
     UnknownMarketError,
     YahooUnavailableError,
 )
+from src.model import walk_forward
 from tests.conftest import make_prices
 
 LAST_DAY = "2026-12-31"
@@ -52,9 +55,27 @@ def load_made_up_market(symbol: str) -> Market:
     return market
 
 
+def save_made_up_calls(symbol: str, days_ago: list[int]) -> None:
+    """Save calls as if the app had been running on those days."""
+    market = load_made_up_market(symbol)
+    # Each prediction ignores what came later, so one run covers every day.
+    forecast = walk_forward(market.prices["Close"])
+    for ago in days_ago:
+        day = market.prices.index[-1 - ago]
+        paper.save_call(
+            replace(market, closed_through=day.date()),
+            replace(forecast, close=forecast.close[:day], risk=forecast.risk[:day]),
+        )
+
+
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--port", type=int, required=True)
     port = parser.parse_args().port
     api.load_market = load_made_up_market
-    uvicorn.run(api.app, host="127.0.0.1", port=port, log_level="warning")
+    with tempfile.TemporaryDirectory() as folder:
+        paper.PAPER_DIR = Path(folder)
+        # Sixty days, two of them missed. Bitcoin has only just started.
+        save_made_up_calls("^GSPC", [a for a in range(60, -1, -1) if a not in (7, 8)])
+        save_made_up_calls("BTC-USD", [0])
+        uvicorn.run(api.app, host="127.0.0.1", port=port, log_level="warning")
