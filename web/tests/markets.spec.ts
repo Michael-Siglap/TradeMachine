@@ -440,6 +440,19 @@ test('closing the message on a phone shows where the focus went', async ({ app, 
   await page.getByRole('alert').getByRole('button', { name: 'Close' }).press('Enter')
   await expect(bitcoin).toBeFocused()
   await expect(bitcoin).toBeInViewport({ ratio: 1 })
+
+  // One that isn't on the board leaves the open market in view.
+  await app.open('GC=F')
+  await page.route('**/LONG/forecast', async (route) => {
+    await page.waitForTimeout(300)
+    await route.fulfill({ status: 503, json: { message: 'Yahoo Finance is down.' } })
+  })
+  await app.look('LONG')
+  await page.locator('.intro').click() // Closes the list, so the page has to say it.
+  await page.getByRole('alert').getByRole('button', { name: 'Close' }).press('Enter')
+  const gold = app.board.getByRole('button', { name: /Gold/ })
+  await expect(gold).toBeFocused()
+  await expect(gold).toBeInViewport({ ratio: 1 })
 })
 
 test('a market that was given up for another is no longer opening', async ({ app, page }) => {

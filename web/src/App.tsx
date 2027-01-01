@@ -135,9 +135,13 @@ export function App() {
   )
 
   const closeRefused = () => {
-    // The button that had the focus goes away, so hand it to that market's own.
-    const place = markets.findIndex(({ symbol }) => symbol === refused?.symbol)
-    const button = document.querySelectorAll<HTMLElement>('.board button')[Math.max(0, place)]
+    // The button that had the focus goes away, so hand it to that market's own,
+    // or to the open market's if it isn't on the board.
+    const buttons = [...document.querySelectorAll<HTMLElement>('.board button')]
+    const button =
+      buttons[markets.findIndex(({ symbol }) => symbol === refused?.symbol)] ??
+      buttons.find((one) => one.ariaCurrent) ??
+      buttons[0]
     if (button) {
       bringIntoView(button.closest('ul')!, button)
       button.focus({ preventScroll: true }) // The page itself stays where it is.
