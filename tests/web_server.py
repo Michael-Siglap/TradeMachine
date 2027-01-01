@@ -70,6 +70,7 @@ def save_made_up_calls(symbol: str, days_ago: list[int]) -> None:
                 market, prices=market.prices[:day], session=session_on(day)
             ),
             replace(forecast, close=forecast.close[:day], risk=forecast.risk[:day]),
+            day.tz_localize("UTC") + pd.Timedelta(hours=23),
         )
 
 

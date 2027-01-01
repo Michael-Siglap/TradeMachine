@@ -29,7 +29,7 @@ from src.data import (
     load_market,
     normalize_symbol,
 )
-from src.model import Forecast, walk_forward
+from src.model import Forecast, walk_forward, worst_drop_ahead
 
 # One file per market. Unlike data/, this can't be downloaded again.
 PAPER_DIR = Path(__file__).resolve().parents[1] / "paper"
@@ -149,6 +149,50 @@ def follow_calls(
     missed = (past > calls["day"].iloc[0]) & ~past.isin(calls["day"])
     result = follow(close, wanted, DEFAULT_COST, interest)
     return Account(result, int(missed.sum()))
+
+
+def judge_calls(close: pd.Series, calls: pd.DataFrame) -> pd.DataFrame:
+    """What followed each saved call, in the same order.
+
+    worst: the lowest close over the next month, relative to that day's. Both
+        prices are today's version of history, since Yahoo rescales old ones.
+        Empty until the month is over, even if the price has already fallen.
+        Otherwise falls would be counted sooner than months without one.
+    fell: whether that was a sharp fall, by the size saved with the call.
+    late: whether part of that month had already passed when it was saved.
+    """
+    day = pd.DatetimeIndex(calls["day"])
+    worst = worst_drop_ahead(close).reindex(day).to_numpy(float)
+    # Yahoo can be slow to publish a close, so go by the clock as well.
+    saved_on = pd.DatetimeIndex(pd.to_datetime(calls["saved_at"], utc=True))
+    yesterday = saved_on.tz_localize(None).normalize() - pd.Timedelta(days=1)
+    known = np.maximum(pd.DatetimeIndex(calls["trade_after"]), yesterday)
+    days = close.index
+    return pd.DataFrame(
+        {
+            "worst": worst,
+            "fell": worst <= -calls["fall_size"].to_numpy(float),
+            "late": days.searchsorted(known, side="right")
+            > days.searchsorted(day, side="right"),
+        },
+        calls.index,
+    )
+
+
+def count_falls(calls: pd.DataFrame, judged: pd.DataFrame) -> dict[str, int]:
+    """How often a sharp fall followed a warning, and a day without one.
+
+    Only calls whose month is over count, and not the late ones.
+    """
+    counted = judged["worst"].notna() & ~judged["late"]
+    warned, fell = ~calls["own"].astype(bool), judged["fell"]
+    return {
+        "late": int(judged["late"].sum()),
+        "warnings": int((counted & warned).sum()),
+        "falls_after": int((counted & warned & fell).sum()),
+        "others": int((counted & ~warned).sum()),
+        "falls_otherwise": int((counted & ~warned & fell).sum()),
+    }
 
 
 def followed() -> list[str]:

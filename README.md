@@ -176,15 +176,16 @@ Don't judge it on years and markets that have been seen: 2011 to 2026 for the ei
 
 A backtest is easy to fool, because its author already knows what happened. Paper trading isn't: each day's call is saved before its outcome is known, and a pretend $10,000 per market follows the saved calls.
 
-- **Saving calls:** the app does this by itself while `python scripts/serve.py` is running. Without it, run `python scripts/paper_trade.py` once a day after the markets close.
+- **Saving calls:** the app does this by itself while `python scripts/serve.py` is running. Without it, run `python scripts/paper_trade.py` once a day, in the New York morning before the stock market opens. In the evening there, Yahoo hasn't finished gold's day yet, so every gold call would be a day late and wouldn't be counted.
 - **Adding a market:** the eight built-in markets are always followed. Run `python scripts/paper_trade.py MSFT` to add another.
 - **No hindsight:** a saved call is never changed, and it trades at the first close that hadn't happened yet when it was saved. Changing the model later doesn't change its record.
+- **What followed:** the app counts how often a sharp fall followed a warning, and how often one followed the other days. A call counts once its month is over, and only if it was saved before any of that month had passed.
 - **Missed days:** if nothing was running, there is no call for that day. The account keeps what it owned.
 - **Settings:** it always moves to cash at 30% risk, whatever level is set in the app. Trades cost 0.05%, and cash earns interest as described [above](#how-it-is-tested).
 
 The record is kept in `paper/`, one file per market. It can't be downloaded again like prices can, and git ignores it, so back it up if you care about it.
 
-Be patient: even years of calls may not be enough to tell skill from luck.
+Be patient. Neighbouring days share most of their month, and markets tend to fall together, so a year of daily calls in all eight markets holds only about 30 separate results. Trying this out on past prices suggests that even a model as good as this one looked would need about ten years of calls for a better than even chance of showing that it isn't luck. One market alone would usually need longer. That is why the app counts and gives no verdict.
 
 ## Project Layout
 
