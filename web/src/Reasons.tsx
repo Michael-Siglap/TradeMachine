@@ -1,17 +1,29 @@
+import { useState } from 'react'
+
 import type { Forecast } from './api'
-import { longDate, percent, points, riskNear } from './format'
+import { longDate, percent, points, riskNear, shortDate } from './format'
 
 interface Props {
   forecast: Forecast
   day: number
   limit: number
+  onPick: (day: number) => void
 }
 
 /** How the day's signals added up, one step at a time. */
-export function Reasons({ forecast, day, limit }: Props) {
-  const latest = day === forecast.dates.length - 1
+export function Reasons({ forecast, day, limit, onPick }: Props) {
+  const [steppedTo, setSteppedTo] = useState<number>()
+  const last = forecast.dates.length - 1
+  const latest = day === last
+  const highestDay = forecast.risk.indexOf(Math.max(...forecast.risk))
   const risk = forecast.risk[day]
   const starting = forecast.starting[day]
+
+  const show = (next: number) => {
+    if (next < 0 || next > last) return
+    setSteppedTo(next)
+    onPick(next)
+  }
 
   let total = starting
   const steps = forecast.signals.map((signal) => {
@@ -30,12 +42,35 @@ export function Reasons({ forecast, day, limit }: Props) {
   const verb = latest ? ['is', 'adds', 'takes off'] : ['was', 'added', 'took off']
 
   return (
-    <section className="sheet why">
+    <section className="sheet why" id="why" aria-label="Why" tabIndex={-1}>
       <div className="why-words">
-        <h2>
-          Why {riskNear(risk, limit)}
-          {latest ? '?' : ` on ${longDate(forecast.dates[day])}?`}
-        </h2>
+        <h2>Why {riskNear(risk, limit)}?</h2>
+        {/* Above the words that change, or the buttons would move while they are used. */}
+        <div className="stepper" role="group" aria-label="Move through the days">
+          <button
+            aria-label="The day before"
+            aria-disabled={day === 0 || undefined}
+            onClick={() => show(day - 1)}
+          >
+            <svg viewBox="0 0 24 24" aria-hidden>
+              <path d="M15 5l-7 7 7 7" />
+            </svg>
+          </button>
+          <span>{shortDate(forecast.dates[day])}</span>
+          <button
+            aria-label="The day after"
+            aria-disabled={latest || undefined}
+            onClick={() => show(day + 1)}
+          >
+            <svg viewBox="0 0 24 24" aria-hidden>
+              <path d="M9 5l7 7-7 7" />
+            </svg>
+          </button>
+          {/* The chart speaks for itself when that is used to get to a day. */}
+          <p className="unseen" role="status">
+            {steppedTo === day && `${longDate(forecast.dates[day])}: ${riskNear(risk, limit)} risk`}
+          </p>
+        </div>
         <p>
           On an average day the model starts at {percent(starting)}. Eight signals from the
           price then raise or lower that.
@@ -43,6 +78,14 @@ export function Reasons({ forecast, day, limit }: Props) {
         <p>
           The biggest push {verb[0]} {DESCRIPTIONS[strongest.key].sentence(strongest.value)}, which{' '}
           {strongest.push < 0 ? verb[2] : verb[1]} {points(Math.abs(strongest.push)).slice(1)} points.
+        </p>
+        <p>
+          {day === highestDay
+            ? 'That is the highest its risk has been.'
+            : `Its risk was highest on ${longDate(forecast.dates[highestDay])}, at ${riskNear(forecast.risk[highestDay], limit)}.`}{' '}
+          <button className="plain" onClick={() => show(day === highestDay ? last : highestDay)}>
+            {day === highestDay ? 'Show the latest day' : 'Show that day'}
+          </button>
         </p>
       </div>
 

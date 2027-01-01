@@ -1,4 +1,5 @@
 import type { Backtest, Forecast } from './api'
+import { Details } from './Details'
 import { longDate, money, percent, share, shortDate } from './format'
 import { Growth } from './Growth'
 import { Slider } from './Slider'
@@ -22,14 +23,50 @@ export function Money({ forecast, backtest, market, cost, busy, onCost }: Props)
   const always = `Always ${invested}`
 
   return (
-    <section className="sheet money">
-      <h2>{verdict(backtest, forecast)}</h2>
-      <p className="lead">
-        Since {longDate(forecast.dates[0])}, $10,000 that moved to cash on every warning would have
-        become {money(model.final)}, with a worst drop of {share(-model.worst_drop)}. Always
-        keeping {invested} of it in {market}, the same share on average, would have made it{' '}
-        {money(same_share.final)}, with a worst drop of {share(-same_share.worst_drop)}.
-      </p>
+    <>
+      <div className="split">
+        <div>
+          <h2>{verdict(backtest, forecast)}</h2>
+          <p className="lead">
+            Since {longDate(forecast.dates[0])}, $10,000 that moved to cash on every warning would have
+            become {money(model.final)}, with a worst drop of {share(-model.worst_drop)}. Always
+            keeping {invested} of it in {market}, the same share on average, would have made it{' '}
+            {money(same_share.final)}, with a worst drop of {share(-same_share.worst_drop)}.
+          </p>
+        </div>
+        <div className="sideways">
+          <table className="compare">
+            <thead>
+              <tr>
+                <td />
+                <th scope="col">The model</th>
+                <th scope="col">{always}</th>
+                <th scope="col">Just holding</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <th scope="row">Growth a year</th>
+                <td>{percent(model.yearly, 1)}</td>
+                <td>{percent(same_share.yearly, 1)}</td>
+                <td>{percent(holding.yearly, 1)}</td>
+              </tr>
+              <tr>
+                <th scope="row">Worst drop</th>
+                <td>{share(model.worst_drop)}</td>
+                <td>{share(same_share.worst_drop)}</td>
+                <td>{share(holding.worst_drop)}</td>
+              </tr>
+              <tr>
+                <th scope="row">Average invested</th>
+                <td>{invested}</td>
+                <td>{invested}</td>
+                <td>100%</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
 
       <div className="settings">
         <Slider
@@ -55,7 +92,7 @@ export function Money({ forecast, backtest, market, cost, busy, onCost }: Props)
         </p>
       </div>
 
-      <div className="results" aria-busy={busy}>
+      <div aria-busy={busy}>
         <Growth
           dates={forecast.dates}
           lines={[
@@ -63,93 +100,80 @@ export function Money({ forecast, backtest, market, cost, busy, onCost }: Props)
             { name: always, look: 'pale', values: backtest.same_share },
             { name: 'Just holding', look: 'thin', values: backtest.holding },
           ]}
+          shaded={{ name: 'The model is in cash', stretches: timesInCash(forecast, backtest) }}
         />
-        <table className="compare">
-          <thead>
-            <tr>
-              <td />
-              <th scope="col">The model</th>
-              <th scope="col">{always}</th>
-              <th scope="col">Just holding</th>
-            </tr>
-          </thead>
-          <tbody>
-            <tr>
-              <th scope="row">Growth a year</th>
-              <td>{percent(model.yearly, 1)}</td>
-              <td>{percent(same_share.yearly, 1)}</td>
-              <td>{percent(holding.yearly, 1)}</td>
-            </tr>
-            <tr>
-              <th scope="row">Worst drop</th>
-              <td>{share(model.worst_drop)}</td>
-              <td>{share(same_share.worst_drop)}</td>
-              <td>{share(holding.worst_drop)}</td>
-            </tr>
-            <tr>
-              <th scope="row">Average invested</th>
-              <td>{invested}</td>
-              <td>{invested}</td>
-              <td>100%</td>
-            </tr>
-          </tbody>
-        </table>
       </div>
 
-      <details>
-        <summary>Year by year</summary>
-        <div className="scroll" tabIndex={0} role="region" aria-label="Year by year">
-          <table>
-            <thead>
-              <tr>
-                <th scope="col">Year</th>
-                <th scope="col">The model</th>
-                <th scope="col">{always}</th>
-                <th scope="col">Just holding</th>
-              </tr>
-            </thead>
-            <tbody>
-              {backtest.years.toReversed().map((year) => (
-                <tr key={year.year}>
-                  <th scope="row">
-                    {year.year}
-                    {lastDay < `${year.year}-12-28` && ' so far'}
-                  </th>
-                  <td>{percent(year.model, 1)}</td>
-                  <td>{percent(year.same_share, 1)}</td>
-                  <td>{percent(year.holding, 1)}</td>
+      <div className="pair">
+        <Details title="Year by year">
+          <div className="scroll" tabIndex={0} role="region" aria-label="Year by year">
+            <table>
+              <thead>
+                <tr>
+                  <th scope="col">Year</th>
+                  <th scope="col">The model</th>
+                  <th scope="col">{always}</th>
+                  <th scope="col">Just holding</th>
                 </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      </details>
-      <details>
-        <summary>Every trade the model made</summary>
-        <div className="scroll" tabIndex={0} role="region" aria-label="Every trade">
-          <table>
-            <thead>
-              <tr>
-                <th scope="col">Bought</th>
-                <th scope="col">Sold</th>
-                <th scope="col">Gain after costs</th>
-              </tr>
-            </thead>
-            <tbody>
-              {trades.toReversed().map((trade) => (
-                <tr key={trade.bought}>
-                  <td>{shortDate(trade.bought)}</td>
-                  <td>{trade.sold ? shortDate(trade.sold) : 'Still owned'}</td>
-                  <td>{percent(trade.gain, 1)}</td>
+              </thead>
+              <tbody>
+                {backtest.years.toReversed().map((year) => (
+                  <tr key={year.year}>
+                    <th scope="row">
+                      {year.year}
+                      {lastDay < `${year.year}-12-28` && ' so far'}
+                    </th>
+                    <td>{percent(year.model, 1)}</td>
+                    <td>{percent(year.same_share, 1)}</td>
+                    <td>{percent(year.holding, 1)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </Details>
+        <Details title="Every trade the model made">
+          <div className="scroll" tabIndex={0} role="region" aria-label="Every trade">
+            <table>
+              <thead>
+                <tr>
+                  <th scope="col">Bought</th>
+                  <th scope="col">Sold</th>
+                  <th scope="col">Gain after costs</th>
                 </tr>
-              ))}
-            </tbody>
-          </table>
-          {trades.length === 0 && <p>At this level it never buys.</p>}
-        </div>
-      </details>
-    </section>
+              </thead>
+              <tbody>
+                {trades.toReversed().map((trade) => (
+                  <tr key={trade.bought}>
+                    <td>{shortDate(trade.bought)}</td>
+                    <td>{trade.sold ? shortDate(trade.sold) : 'Still owned'}</td>
+                    <td>{percent(trade.gain, 1)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+            {trades.length === 0 && <p>At this level it never buys.</p>}
+          </div>
+        </Details>
+      </div>
+    </>
   )
+}
+
+/** From each sale to the next purchase, as positions in the dates. */
+function timesInCash({ dates }: Forecast, { trades }: Backtest) {
+  const at = new Map(dates.map((date, day) => [date, day]))
+  const last = dates.length - 1
+  const stretches: [number, number][] = []
+  let sold = 0
+  for (const trade of trades) {
+    const bought = at.get(trade.bought) ?? sold
+    // The first purchase is a day after the first call, which is no stretch.
+    if (bought > Math.max(1, sold)) stretches.push([sold, bought])
+    sold = trade.sold ? (at.get(trade.sold) ?? last) : last
+  }
+  if (sold < last) stretches.push([sold, last])
+  return stretches
 }
 
 /**

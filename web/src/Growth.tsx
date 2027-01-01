@@ -17,6 +17,8 @@ interface Props {
   lines: Line[]
   /** Start the axis just below the lowest value, for a short record. */
   zoom?: boolean
+  /** Stretches to shade, as the first and last day of each. */
+  shaded?: { name: string; stretches: [number, number][] }
 }
 
 const BOTTOM = 32
@@ -24,7 +26,7 @@ const TOP = 12
 const LABEL_GAP = 46 // Two end labels closer than this would touch.
 
 /** $10,000 over time, for each way of investing it. */
-export const Growth = memo(function Growth({ dates, lines, zoom }: Props) {
+export const Growth = memo(function Growth({ dates, lines, zoom, shaded }: Props) {
   const [box, { width, height }] = useSize<HTMLDivElement>()
   const [hovered, setHovered] = useState<number | null>(null)
   const last = dates.length - 1
@@ -65,6 +67,9 @@ export const Growth = memo(function Growth({ dates, lines, zoom }: Props) {
             {name}
           </span>
         ))}
+        {shaded && shaded.stretches.length > 0 && (
+          <span className="key shade">{shaded.name}</span>
+        )}
       </figcaption>
       <div className="growth-plot" ref={box}>
         {width > 0 && (
@@ -77,6 +82,16 @@ export const Growth = memo(function Growth({ dates, lines, zoom }: Props) {
             onPointerDown={onMove}
             onPointerLeave={() => setHovered(null)}
           >
+            {shaded?.stretches.map(([from, to]) => (
+              <rect
+                className="shade"
+                key={from}
+                x={x(from)}
+                width={Math.max(1, x(to) - x(from))}
+                y={TOP}
+                height={plotHeight}
+              />
+            ))}
             {roundTicks(low, top, 4).map((tick) => (
               <g key={tick}>
                 <line className="grid" x1={left} x2={left + plotWidth} y1={y(tick)} y2={y(tick)} />

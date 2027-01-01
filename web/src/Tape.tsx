@@ -1,4 +1,11 @@
-import { useEffect, useRef, type KeyboardEvent, type PointerEvent, type RefObject } from 'react'
+import {
+  useEffect,
+  useRef,
+  type CSSProperties,
+  type KeyboardEvent,
+  type PointerEvent,
+  type RefObject,
+} from 'react'
 
 import type { Forecast } from './api'
 import { percent, price, riskNear, shortDate } from './format'
@@ -134,7 +141,10 @@ export function Tape(props: Props) {
           )}
           <i className="dot" style={{ left: x, top: priceY }} />
           {looking && (
-            <p className={x > width / 2 ? 'flag before' : 'flag'} style={{ left: x }}>
+            <p
+              className={x > width / 2 ? 'flag before' : 'flag'}
+              style={{ left: x, '--room': `${x}px` } as CSSProperties}
+            >
               <strong>{price(close[shown])}</strong> {shortDate(dates[shown])}
             </p>
           )}
@@ -148,7 +158,10 @@ export function Tape(props: Props) {
           ))}
         </ol>
 
-        <p className="risk-title">Chance of a {percent(forecast.fall_size)} fall within a month</p>
+        <p className="risk-title">
+          Chance of a {percent(forecast.fall_size)} fall within a month. Drag the line to choose
+          when it warns.
+        </p>
         <div className="risk" ref={riskBox}>
           <canvas ref={riskCanvas} />
           {looking && <i className="cursor" style={{ left: x }} />}

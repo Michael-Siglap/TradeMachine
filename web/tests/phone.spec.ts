@@ -22,7 +22,7 @@ test('sliding a finger along the chart picks a day without moving it', async ({ 
   await app.open()
   const top = (await app.chart.boundingBox())!.y
   await slide(app, page, [60, 80], [120, 0])
-  await expect(app.lead).toContainText('That was for')
+  await expect(app.lead).toContainText('computer model expected')
   await expect(page.getByRole('button', { name: 'Back to latest' })).toBeVisible()
   expect((await app.chart.boundingBox())!.y).toBe(top)
 })

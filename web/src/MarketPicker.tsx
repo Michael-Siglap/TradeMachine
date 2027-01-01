@@ -8,16 +8,19 @@ interface Props {
   markets: MarketName[]
   /** Opens a market, and returns what went wrong if it couldn't. */
   onPick: (symbol: string) => Promise<string | undefined>
+  /** Says what went wrong once the list is closed, and can't say it any more. */
+  onFailLater: (symbol: string, why: string) => void
 }
 
 /** The market's name in the headline, which opens a list to switch it. */
-export function MarketPicker({ children, markets, onPick }: Props) {
+export function MarketPicker({ children, markets, onPick, onFailLater }: Props) {
   const [open, setOpen] = useState(false)
   const [text, setText] = useState('')
   const [active, setActive] = useState(0)
   const [busy, setBusy] = useState(false)
   const [problem, setProblem] = useState<string>()
   const button = useRef<HTMLButtonElement>(null)
+  const waiting = useRef(false) // With the list open, for the market that was picked.
 
   const typed = text.trim()
   const matches = markets.filter((market) =>
@@ -30,6 +33,7 @@ export function MarketPicker({ children, markets, onPick }: Props) {
       : matches
 
   const close = () => {
+    waiting.current = false
     setOpen(false)
     setText('')
     setActive(0)
@@ -39,9 +43,13 @@ export function MarketPicker({ children, markets, onPick }: Props) {
   const pick = async (symbol: string) => {
     setBusy(true)
     setProblem(undefined)
+    waiting.current = true
     const wentWrong = await onPick(symbol)
     setBusy(false)
-    if (wentWrong) {
+    // Whoever has gone elsewhere in the meantime keeps their place.
+    if (!waiting.current) {
+      if (wentWrong) onFailLater(symbol, wentWrong)
+    } else if (wentWrong) {
       setProblem(wentWrong)
     } else {
       close()
@@ -56,7 +64,9 @@ export function MarketPicker({ children, markets, onPick }: Props) {
     } else if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
       event.preventDefault()
       const move = event.key === 'ArrowDown' ? 1 : -1
-      setActive((active + move + options.length) % options.length)
+      const next = (active + move + options.length) % options.length
+      setActive(next)
+      document.getElementById(`market-${next}`)?.scrollIntoView({ block: 'nearest' })
     } else if (event.key === 'Enter' && options[active] && !busy) {
       event.preventDefault()
       void pick(options[active].symbol)

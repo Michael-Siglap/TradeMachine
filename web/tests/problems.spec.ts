@@ -1,4 +1,4 @@
-import { expect, test } from './app'
+import { expect, hold, test } from './app'
 
 const badSymbols = [
   ['NOPE', 'There are no prices for NOPE'],
@@ -38,17 +38,32 @@ test('a stopped server is explained, and trying again recovers', async ({ app, p
   await page.unrouteAll()
   await page.getByRole('button', { name: 'Try again' }).click()
   await expect(app.day).toBeVisible()
+  await expect(page.locator('.board button')).toHaveCount(8)
+})
+
+test('the page works when the browser keeps nothing', async ({ app, page }) => {
+  await page.addInitScript(() =>
+    Object.defineProperty(window, 'localStorage', {
+      get: () => {
+        throw new DOMException('Not allowed', 'SecurityError')
+      },
+    }),
+  )
+  await app.open()
+  await page.getByRole('button', { name: 'Use dark colours' }).click()
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark')
 })
 
 test('a slow first load says what is happening', async ({ app, page }) => {
-  let answer = () => {}
-  const held = new Promise<void>((resolve) => (answer = resolve))
+  const { held, release } = hold()
   await page.route('**/forecast', async (route) => {
     await held
     await route.continue()
   })
   await page.goto('/')
-  await expect(page.getByRole('status')).toHaveText('Reading twenty years of prices')
-  answer()
+  await expect(page.getByRole('status').filter({ hasText: 'Reading years of prices' })).toBeVisible()
+  await expect(page.locator('.intro')).toContainText('TradeMachine uses past prices')
+  release()
   await expect(app.day).toBeVisible()
+  await expect(page.locator('.intro')).toContainText('TradeMachine uses past prices')
 })
