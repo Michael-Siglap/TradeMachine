@@ -3,9 +3,11 @@
 from __future__ import annotations
 
 import json
+import os
 import re
+import threading
 from dataclasses import dataclass, replace
-from datetime import datetime, timedelta, timezone
+from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 
 import pandas as pd
@@ -61,6 +63,8 @@ class Market:
     prices: pd.DataFrame
     fetched_at: datetime
     stale: bool = False  # True when Yahoo failed and an older copy was used.
+    # Yahoo's latest trading session, as its "start" and "end". Not cached.
+    session: dict | None = None
 
 
 def load_market(symbol: str, refresh: bool = False) -> Market:
@@ -109,6 +113,25 @@ def drop_unfinished_session(
     return prices.iloc[:-1] if still_open else prices
 
 
+def last_closed_day(market: Market, now: datetime) -> date:
+    """Return the last day whose closing price could already be known.
+
+    That is usually the last day in the market's prices, which are all
+    completed days. It is a later day if that one has closed since the prices
+    were loaded, or if it has closed but Yahoo hasn't published its price.
+    """
+    last = market.prices.index[-1].date()
+    session = market.session
+    if not session:
+        # Nothing says when this market closes, so today may be over already.
+        return max(last, now.astimezone(timezone.utc).date())
+    day, closes = session["start"].date(), session["end"]
+    if market.kind == "FUTURE":
+        # Yahoo says futures trade until midnight. In fact they stop at 17:00.
+        closes = min(closes, session["start"].normalize() + pd.Timedelta(hours=17))
+    return max(last, day) if now >= closes else last
+
+
 def _fetch(symbol: str) -> Market:
     start = datetime.now(timezone.utc) - timedelta(days=365.25 * HISTORY_YEARS)
     ticker = yf.Ticker(symbol)
@@ -139,6 +162,7 @@ def _fetch(symbol: str) -> Market:
         currency=details.get("currency") or "",
         prices=prices,
         fetched_at=datetime.now(timezone.utc),
+        session=session,
     )
 
 
@@ -173,10 +197,12 @@ def _write_cache(market: Market) -> None:
         "fetched_at": market.fetched_at.isoformat(),
     }
     # Write then rename, so a crash never leaves a half-written file behind.
+    # The name is unique, as the paper trading thread may be saving this too.
+    writer = f"{os.getpid()}-{threading.get_ident()}"
     for suffix, text in (
         ("csv", market.prices.to_csv()),
         ("json", json.dumps(details, indent=2)),
     ):
-        partial = DATA_DIR / f"{market.symbol}.{suffix}.partial"
+        partial = DATA_DIR / f"{market.symbol}.{suffix}.{writer}.partial"
         partial.write_text(text)
         partial.replace(DATA_DIR / f"{market.symbol}.{suffix}")

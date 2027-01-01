@@ -4,6 +4,7 @@ import { getJson, marketPath, type Forecast, type MarketName } from './api'
 import { longDate, percent } from './format'
 import { MarketPicker } from './MarketPicker'
 import { Markets } from './Markets'
+import { Paper } from './Paper'
 import { Reasons } from './Reasons'
 import { Record } from './Record'
 import { RANGES, Tape, type Range } from './Tape'
@@ -223,6 +224,8 @@ function Machine({ forecast, markets, loading, theme, onOpen }: MachineProps) {
         onLimit={setLimit}
         onCost={setCost}
       />
+
+      <Paper key={`paper ${forecast.symbol}`} symbol={forecast.symbol} market={market} />
 
       {markets.length > 0 && (
         <Markets

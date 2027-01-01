@@ -1,6 +1,6 @@
 import { test as base, expect, type Locator, type Page } from '@playwright/test'
 
-import type { Backtest, Forecast } from '../src/api'
+import type { Backtest, Forecast, PaperRecord } from '../src/api'
 import { longDate } from '../src/format'
 
 export { expect }
@@ -37,6 +37,10 @@ export class App {
 
   async backtest(symbol: string, query: string): Promise<Backtest> {
     return this.get(`/api/markets/${encodeURIComponent(symbol)}/backtest?${query}`)
+  }
+
+  async paper(symbol: string): Promise<PaperRecord> {
+    return this.get(`/api/markets/${encodeURIComponent(symbol)}/paper`)
   }
 
   private async get(path: string) {

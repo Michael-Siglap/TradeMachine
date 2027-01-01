@@ -66,7 +66,7 @@ test('the trade cost changes the results, and Reset undoes both settings', async
 test('the results can be read by day, by year and by trade', async ({ app, page }) => {
   const { trades, years } = await app.backtest('^GSPC', '')
   await app.open()
-  await page.locator('.growth-plot svg').hover()
+  await page.locator('.record .growth-plot svg').hover()
   await expect(page.locator('.tip')).toContainText('The model')
   await expect(page.locator('.tip')).toContainText('Just holding')
 

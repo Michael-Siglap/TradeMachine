@@ -1,3 +1,5 @@
+import { monthName } from './format'
+
 /** Round numbers strictly between `low` and `high`, about `count` of them. */
 export function roundTicks(low: number, high: number, count: number): number[] {
   const rough = (high - low) / count
@@ -26,3 +28,24 @@ export function logTicks(low: number, high: number): number[] {
 
 export const clamp = (value: number, low: number, high: number) =>
   Math.min(high, Math.max(low, value))
+
+/** Years, or months when zoomed in, spaced so the labels never touch. */
+export function dateTicks(dates: string[], from: number, width: number) {
+  const months = dates.length - from < 400
+  const starts: { day: number; label: string }[] = []
+  for (let day = from + 1; day < dates.length; day++) {
+    const unit = months ? 7 : 4
+    if (dates[day].slice(0, unit) === dates[day - 1].slice(0, unit)) continue
+    starts.push({
+      day,
+      label: months && !dates[day].startsWith('01', 5) ? monthName(dates[day]) : dates[day].slice(0, 4),
+    })
+  }
+  const every = Math.max(1, Math.ceil(starts.length / Math.max(1, width / 72)))
+  // Leave out any label that would run off either end.
+  const fits = (day: number) => {
+    const x = ((day - from) / (dates.length - from)) * width
+    return x > 20 && x < width - 20
+  }
+  return starts.filter((start, i) => i % every === 0 && fits(start.day))
+}

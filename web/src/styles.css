@@ -1,6 +1,6 @@
 /*
- * One ink on coloured paper, like the white, canary and pink copies of an old
- * trading slip. Each sheet sets its --paper and --ink, and everything inside
+ * One ink on coloured paper, like the white, canary, pink and goldenrod copies
+ * of an old trading slip. Each sheet sets its --paper and --ink, and everything inside
  * uses only those two. In the dark, the paper turns carbon blue and the
  * colours move into the ink.
  */
@@ -104,6 +104,11 @@ a {
 .record {
   --paper: light-dark(#ffc6d7, var(--carbon));
   --ink: light-dark(var(--blue), #ffbdd1);
+}
+
+.paper {
+  --paper: light-dark(#ffc554, var(--carbon));
+  --ink: light-dark(var(--blue), #ffc46b);
 }
 
 .fine {
@@ -974,6 +979,42 @@ summary {
   }
 }
 
+/* Paper trading */
+
+.paper {
+  .lead {
+    margin-top: 1.5rem;
+  }
+
+  code {
+    font-size: 0.9em;
+    font-weight: 650;
+  }
+}
+
+.paper-notes {
+  display: grid;
+  gap: 0.5rem;
+  max-width: 58ch;
+  margin-top: 1rem;
+  text-wrap: pretty;
+}
+
+.paper-book {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 34rem);
+  gap: 2.5rem clamp(2rem, 5vw, 5rem);
+  margin-top: clamp(2.5rem, 5vw, 4rem);
+
+  &:not(:has(.growth)) {
+    grid-template-columns: minmax(0, 44rem);
+  }
+
+  .scroll {
+    margin-block: 0.75rem 0;
+  }
+}
+
 .estimates {
   display: grid;
   grid-template-columns: minmax(0, 5fr) minmax(0, 8fr);
@@ -1113,6 +1154,7 @@ summary {
   }
 
   .results,
+  .paper-book,
   .why {
     grid-template-columns: minmax(0, 1fr);
   }
@@ -1140,7 +1182,8 @@ summary {
     flex-basis: 15rem;
   }
 
-  .limit-handle span {
+  .limit-handle span,
+  .paper-book .saved {
     display: none;
   }
 

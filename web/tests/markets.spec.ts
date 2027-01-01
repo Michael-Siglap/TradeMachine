@@ -53,7 +53,7 @@ test('going back while pointing at the growth chart works', async ({ app, page }
   await app.open('BTC-USD')
   await app.look('s&p')
   await expect(app.picker).toHaveText('the S&P 500')
-  await page.locator('.growth-plot svg').hover()
+  await page.locator('.record .growth-plot svg').hover()
   await expect(page.locator('.tip')).toBeVisible()
   await page.goBack()
   await app.expectLatest(await app.forecast('BTC-USD'))

@@ -61,6 +61,8 @@ Welcome to our community project focused on leveraging machine learning (ML) to 
    python scripts/serve.py
    ```
 
+While it runs, the app also saves the model's call each day and follows it with pretend money. See [Paper Trading](#paper-trading).
+
 ## The Sample Model
 
 The model estimates how likely a market is to fall sharply within the next month (21 trading days). It owns the market while that risk is below a limit, 30% by default, and moves to cash when it isn't. What counts as sharp depends on how much the market usually moves: 5% for the S&P 500, 15% for Nvidia.
@@ -83,6 +85,35 @@ An earlier version predicted whether prices would rise over the next week. It wa
 
 This is the baseline for the next model to beat. It is a learning project, not financial advice, and it does not place trades.
 
+### A second model that didn't beat it
+
+In January 2027 a second model was tried. It learned from all eight markets together instead of one at a time, and it used three signals instead of eight: how much prices had swung over the past week, month and six months. Its design was chosen using only data up to 2018, then tested once on the years after that.
+
+| Less error than always quoting the usual rate, averaged over the eight markets | First model | Second model |
+| --- | --- | --- |
+| Up to 2018, used to choose the design | 4.6% | 9.1% |
+| 2019 to 2026, the test | 0.9% | 0.0% |
+
+It looked twice as good on the years used to choose it, and no better than the usual rate on the years that weren't, so it was not added.
+
+Selling gradually as the risk rises, rather than all at once, didn't help either. It beat the first model's rule from 2019 to 2026, but only because it kept about 97% of the money in the market. Always owning that same share did slightly better.
+
+If you try another model, don't judge it on 2019 to 2026. Those years have now been seen. Use markets that haven't been looked at, or wait for new days.
+
+## Paper Trading
+
+A backtest is easy to fool, because its author already knows what happened. Paper trading isn't: each day's call is saved before its outcome is known, and a pretend $10,000 per market follows the saved calls.
+
+- **Saving calls:** the app does this by itself while `python scripts/serve.py` is running. Without it, run `python scripts/paper_trade.py` once a day after the markets close.
+- **Adding a market:** the eight built-in markets are always followed. Run `python scripts/paper_trade.py MSFT` to add another.
+- **No hindsight:** a saved call is never changed, and it trades at the first close that hadn't happened yet when it was saved. Changing the model later doesn't change its record.
+- **Missed days:** if nothing was running, there is no call for that day. The account keeps what it owned.
+- **Settings:** it always uses the 30% limit and a cost of 0.05% per trade, and cash earns nothing.
+
+The record is kept in `paper/`, one file per market. It can't be downloaded again like prices can, and git ignores it, so back it up if you care about it.
+
+Be patient: even years of calls may not be enough to tell skill from luck.
+
 ## Project Layout
 
 | Path | What it does |
@@ -91,6 +122,7 @@ This is the baseline for the next model to beat. It is a learning project, not f
 | `src/features.py` | The eight signals |
 | `src/model.py` | Trains the model and makes each day's prediction |
 | `src/backtest.py` | Works out what following the model would have made |
+| `src/paper.py` | Saves each day's call and follows it with pretend money |
 | `src/api.py` | Serves the results to the web app |
 | `web/` | The web app (React and TypeScript) |
 | `tests/` | Python tests |

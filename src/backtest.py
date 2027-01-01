@@ -42,9 +42,12 @@ def run_backtest(
     cost: float = DEFAULT_COST,
 ) -> Backtest:
     """Trade the forecast: own the market while the risk is below ``limit``."""
-    close = forecast.close
+    return follow(forecast.close, forecast.risk < limit, cost)
+
+
+def follow(close: pd.Series, wanted: pd.Series, cost: float) -> Backtest:
+    """Trade a list of daily calls, where True means own the market."""
     daily = close.pct_change(fill_method=None).fillna(0)
-    wanted = forecast.risk < limit
 
     # owned[t]: what is owned after trading at the close of day t, which acts
     # on the call from day t-1. held[t] is what was owned during day t.

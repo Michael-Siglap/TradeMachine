@@ -1,3 +1,5 @@
+from concurrent.futures import ThreadPoolExecutor
+from dataclasses import replace
 from datetime import datetime, timedelta, timezone
 
 import pandas as pd
@@ -9,6 +11,7 @@ from src.data import (
     UnknownMarketError,
     YahooUnavailableError,
     drop_unfinished_session,
+    last_closed_day,
     load_market,
     normalize_symbol,
 )
@@ -90,3 +93,36 @@ def test_a_day_counts_only_once_its_session_has_closed(now, rows):
     prices = pd.DataFrame({"Close": [1.0, 2.0]}, index)
     now = pd.Timestamp(now, tz=zone).tz_convert("UTC")
     assert len(drop_unfinished_session(prices, session, now)) == rows
+
+
+@pytest.mark.parametrize(
+    ("kind", "now", "closed_through"),
+    [
+        ("INDEX", "2024-01-04 15:59", "2024-01-03"),
+        ("INDEX", "2024-01-04 16:00", "2024-01-04"),  # Closed, but no price yet.
+        ("FUTURE", "2024-01-04 16:59", "2024-01-03"),
+        ("FUTURE", "2024-01-04 17:00", "2024-01-04"),  # Yahoo says 23:59.
+    ],
+)
+def test_a_close_counts_as_known_even_before_yahoo_has_it(kind, now, closed_through):
+    zone = "America/New_York"
+    start, end = ("00:00", "23:59") if kind == "FUTURE" else ("09:30", "16:00")
+    session = {
+        "start": pd.Timestamp(f"2024-01-04 {start}", tz=zone),
+        "end": pd.Timestamp(f"2024-01-04 {end}", tz=zone),
+    }
+    market = replace(make_market(0), kind=kind, session=session)  # Up to 3 January.
+    now = pd.Timestamp(now, tz=zone).tz_convert("UTC")
+    assert str(last_closed_day(market, now)) == closed_through
+
+
+def test_without_market_hours_today_counts_as_closed():
+    now = datetime(2024, 1, 4, 3, 0, tzinfo=timezone.utc)
+    assert str(last_closed_day(make_market(0), now)) == "2024-01-04"
+
+
+def test_two_programs_can_write_the_same_cache_at_once():
+    market = make_market(0)
+    with ThreadPoolExecutor(4) as threads:
+        list(threads.map(lambda _: data._write_cache(market), range(200)))
+    assert load_market("TEST").name == market.name
