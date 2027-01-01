@@ -3,7 +3,14 @@ import pandas as pd
 import pytest
 
 from src.data import UnsuitableMarketError
-from src.model import HORIZON, choose_fall_size, walk_forward, worst_drop_ahead
+from src.features import build_features
+from src.model import (
+    HORIZON,
+    MIN_TRAINING_DAYS,
+    choose_fall_size,
+    walk_forward,
+    worst_drop_ahead,
+)
 
 
 @pytest.mark.parametrize("cut", [1300, 1417, 1550])
@@ -21,6 +28,19 @@ def test_predictions_ignore_the_future(close, cut):
     pd.testing.assert_frame_equal(changed.pushes.loc[before], original.pushes.loc[before])
     # The rewrite was big enough to matter: later predictions did change.
     assert not np.allclose(changed.risk.iloc[-50:], original.risk.iloc[-50:])
+
+
+def test_other_signals_can_be_tried(close):
+    usual = walk_forward(close)
+    same = walk_forward(close, build_features(close))
+    pd.testing.assert_series_equal(same.risk, usual.risk)
+
+    # Two signals that are only known from day 300 on.
+    other = pd.DataFrame({"a": np.sin(range(len(close))), "b": 1.0}, close.index)
+    other.iloc[:300] = np.nan
+    forecast = walk_forward(close, other)
+    assert list(forecast.pushes) == ["a", "b"]
+    assert forecast.risk.index[0] == close.index[300 + MIN_TRAINING_DAYS + HORIZON]
 
 
 def test_pushes_add_up_to_the_risk(close):

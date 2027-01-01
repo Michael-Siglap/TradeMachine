@@ -98,7 +98,28 @@ It looked twice as good on the years used to choose it, and no better than the u
 
 Selling gradually as the risk rises, rather than all at once, didn't help either. It beat the first model's rule from 2019 to 2026, but only because it kept about 97% of the money in the market. Always owning that same share did slightly better.
 
-If you try another model, don't judge it on 2019 to 2026. Those years have now been seen. Use markets that haven't been looked at, or wait for new days.
+### The VIX didn't help either
+
+The VIX is the size of swing that options traders expect in the S&P 500 over the next month. In January 2027 it was added to the three swings above, as the first signal that doesn't come from a market's own prices. The design was chosen on 2011 to 2018, and the pass mark was written down before the test. The test used older years that no model here had been tried on.
+
+| Less error than always quoting the usual rate, 1993 to 2006 | S&P 500 | Nasdaq-100 | Russell 2000 | Average |
+| --- | --- | --- | --- | --- |
+| First model | 5.6% | 11.2% | 4.8% | 7.2% |
+| Three swings | 7.3% | 12.0% | 3.6% | 7.6% |
+| Three swings and the VIX | 7.3% | 11.5% | 3.6% | 7.5% |
+
+Adding the VIX made no real difference, so it was not added to the app. For the S&P 500, it mostly repeats what recent swings already show. For the other two, it says less about the next month than their own swings do. Run `python scripts/vix_test.py` to see the full result and the rules.
+
+The same test says something about the first model, which had never been tried on those years either:
+
+- **Its risk estimates held up.** They beat the usual rate in all three markets.
+- **Trading on them didn't clearly pay.** With interest paid on cash, it made 1.2 points a year more than always owning the same share of the market, with about half the worst drop. But that all came from the dot-com crash. Without April 2000 to September 2002 it made 3.5 points a year less.
+
+What counted as a sharp fall was smaller in this test, 2% to 5%, because it is set from the calm years at the start.
+
+### If you try another model
+
+Don't judge it on years and markets that have been seen: 2011 to 2026 for the eight built-in markets, and 1993 to 2006 for the three above. Use other markets, or wait for new days.
 
 ## Paper Trading
 

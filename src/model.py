@@ -24,7 +24,7 @@ from sklearn.linear_model import LogisticRegression
 from threadpoolctl import threadpool_limits
 
 from src.data import UnsuitableMarketError
-from src.features import FEATURES, MONTH, YEAR, build_features, daily_swing
+from src.features import MONTH, YEAR, build_features, daily_swing
 
 HORIZON = MONTH  # Look for a fall within the next 21 trading days.
 MIN_TRAINING_DAYS = 3 * YEAR
@@ -70,13 +70,19 @@ class Forecast:
         return _fell(self.worst, self.fall_size)
 
 
-def walk_forward(close: pd.Series) -> Forecast:
-    """Predict every day after the first training window, oldest first."""
+def walk_forward(close: pd.Series, signals: pd.DataFrame | None = None) -> Forecast:
+    """Predict every day after the first training window, oldest first.
+
+    ``signals`` replaces the usual eight, to try out others. It needs a row per
+    day, each using only what was known by that day's close. Training starts at
+    the first complete row, and every row after that must be complete.
+    """
     if (close <= 0).any():
         raise UnsuitableMarketError(
             "This market has traded at zero or below, which the model can't handle."
         )
-    signals = build_features(close)
+    if signals is None:
+        signals = build_features(close)
     warmup = int(signals.notna().all(axis=1).to_numpy().argmax())
     first = warmup + MIN_TRAINING_DAYS + HORIZON
     needed = first + MIN_TEST_DAYS
@@ -97,7 +103,7 @@ def walk_forward(close: pd.Series) -> Forecast:
 
     days = len(close) - first
     risk, usual, starting = np.empty(days), np.empty(days), np.empty(days)
-    pushes = np.empty((days, len(FEATURES)))
+    pushes = np.empty((days, signals.shape[1]))
 
     # Each retraining starts from last month's answer, which is usually close.
     model = LogisticRegression(
@@ -134,7 +140,7 @@ def walk_forward(close: pd.Series) -> Forecast:
         usual=pd.Series(usual, index),
         starting=pd.Series(starting, index),
         signals=signals.iloc[first:],
-        pushes=pd.DataFrame(pushes, index, [f.key for f in FEATURES]),
+        pushes=pd.DataFrame(pushes, index, signals.columns),
         worst=worst.iloc[first:],
     )
 
