@@ -72,6 +72,7 @@ It is a logistic regression on eight signals taken from past prices. Each predic
 ### How it is tested
 
 - It retrains once a month using only what was known at the time. A test rewrites all later prices and checks that no earlier prediction changes.
+- Prices always start in January 2007, or later for a market that is younger. What counts as sharp comes from the first few years, so a start that moved with today's date would slowly change the model.
 - To see what acting on the warnings would have made, $10,000 moves to cash on every warning and back when it ends. Each call is made after one day's close and traded at the next day's close.
 - Each trade costs 0.05%. Cash in dollars earns the three-month US Treasury bill rate. Other cash, such as the yen for the Nikkei 225, earns nothing.
 - The result is compared with always owning the same share of the market as the model did on average. Owning less makes both losses and gains smaller without any skill, so just holding isn't a fair comparison by itself.
