@@ -66,6 +66,17 @@ def test_old_prices_are_used_and_marked_when_yahoo_is_down(monkeypatch):
     assert load_market("TEST").stale
 
 
+def test_old_prices_are_used_when_yahoo_suddenly_forgets_a_symbol(monkeypatch):
+    def forgets(symbol):
+        raise UnknownMarketError("Who?")
+
+    monkeypatch.setattr(data, "_fetch", forgets)
+    with pytest.raises(UnknownMarketError):
+        load_market("TEST")
+    data._write_cache(make_market(hours_old=5))
+    assert load_market("TEST").stale
+
+
 def test_yahoo_being_down_with_nothing_saved_is_an_error(monkeypatch):
     monkeypatch.setattr(data, "_fetch", yahoo_is_down)
     with pytest.raises(YahooUnavailableError):

@@ -13,21 +13,24 @@ export class App {
   readonly limit: Locator
   readonly picker: Locator
   readonly chart: Locator
+  readonly warnings: Locator
   readonly results: Locator
 
   constructor(readonly page: Page) {
     this.headline = page.locator('.headline')
     this.lead = page.locator('.call .lead')
     this.day = page.getByRole('slider', { name: 'Day' })
-    this.limit = page.getByRole('slider', { name: 'Risk limit' })
+    this.limit = page.getByRole('slider', { name: 'Warning level' })
     this.picker = this.headline.getByRole('button')
     this.chart = page.locator('.mountain')
-    this.results = page.locator('.record .lead')
+    this.warnings = page.locator('.warnings')
+    this.results = page.locator('.money .lead')
   }
 
   async open(symbol = '^GSPC') {
     await this.page.goto(`/?market=${encodeURIComponent(symbol)}`)
-    await expect(this.day).toBeVisible()
+    // The first visit trains the model, which is slow while other tests run.
+    await expect(this.day).toBeVisible({ timeout: 15_000 })
     await expect(this.results).toBeVisible()
   }
 
@@ -80,8 +83,14 @@ export class App {
   }
 
   async expectLatest(forecast: Forecast) {
-    await expect(this.headline).toContainText('The model is')
+    await expect(this.lead).toContainText('That’s for')
     await this.expectDay(forecast, forecast.dates.length - 1)
+  }
+
+  /** How far the page runs off the side of the screen. */
+  async overflow() {
+    const { width } = this.page.viewportSize()! // Phones widen the window to fit.
+    return this.page.evaluate((w) => document.documentElement.scrollWidth - w, width)
   }
 
   /** Wait until the chart has finished drawing itself. */
@@ -97,8 +106,8 @@ export class App {
     await expect.poll(still, { intervals: [200] }).toBe(true)
   }
 
-  /** How much of the chart is solid, meaning the model owned the market. */
-  async shareOwned() {
+  /** How much of the chart is solid, meaning there was no warning. */
+  async shareCalm() {
     return this.page.locator('.mountain canvas').evaluate((canvas: HTMLCanvasElement) => {
       const { width, height } = canvas
       const row = canvas.getContext('2d')!.getImageData(0, Math.round(height * 0.95), width, 1).data

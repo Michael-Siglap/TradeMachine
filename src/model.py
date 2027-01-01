@@ -129,7 +129,9 @@ def walk_forward(close: pd.Series, signals: pd.DataFrame | None = None) -> Forec
             base = model.intercept_[0]
             usual[out] = y[known].mean()
             starting[out] = _to_odds(base)
-            risk[out] = _to_odds(base + parts.sum(axis=1))
+            # Rounded here, so that what is shown, saved and compared with the
+            # warning level is always the same number.
+            risk[out] = _to_odds(base + parts.sum(axis=1)).round(4)
             pushes[out] = _in_points(parts, base)
 
     index = close.index[first:]

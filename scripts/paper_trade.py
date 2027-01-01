@@ -13,6 +13,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
+from src.cash import interest_for  # noqa: E402
 from src.data import MarketError, load_market  # noqa: E402
 from src.paper import (  # noqa: E402
     follow_calls,
@@ -35,8 +36,14 @@ def main() -> int:
             print(error, file=sys.stderr)
             failed = True
             continue
+        try:
+            interest = interest_for(market)
+        except MarketError as error:
+            # The call is saved, which is what matters. Only the figures suffer.
+            print(f"{error} Until then, cash earns nothing.", file=sys.stderr)
+            interest = None
         calls = read_calls(symbol)
-        account = follow_calls(market.prices["Close"], calls)
+        account = follow_calls(market.prices["Close"], calls, interest)
         last = calls.iloc[-1]
         call = f"{'own it' if last.own else 'stay in cash'}{' (new)' if new else ''}"
         print(

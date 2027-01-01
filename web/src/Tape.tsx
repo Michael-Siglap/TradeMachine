@@ -1,7 +1,7 @@
 import { useEffect, useRef, type KeyboardEvent, type PointerEvent, type RefObject } from 'react'
 
 import type { Forecast } from './api'
-import { percent, price, shortDate } from './format'
+import { percent, price, riskNear, shortDate } from './format'
 import { drawMountain, drawRisk, priceScale, shapeOf, type Shape } from './mountain'
 import { clamp, dateTicks, logTicks } from './scale'
 import { useSize } from './useSize'
@@ -26,7 +26,7 @@ interface Props {
   theme: string
 }
 
-/** The price mountain, and the risk that decides where it is cut. */
+/** The price mountain, and the risk that decides where it is hollow. */
 export function Tape(props: Props) {
   const { forecast, limit, onLimit, highestLimit, range, day, picked, theme } = props
   const { close, risk, dates } = forecast
@@ -99,7 +99,7 @@ export function Tape(props: Props) {
   const shown = clamp(day, from, close.length - 1)
   const x = xOf(shown)
   const priceY = (1 - scale.heightOf(close[shown])) * mountainSize.height
-  const owned = risk[shown] < limit
+  const calm = risk[shown] < limit
   const looking = picked || shown !== close.length - 1
   const limitTop = `${(1 - limit / riskTop) * 100}%`
 
@@ -113,7 +113,7 @@ export function Tape(props: Props) {
         aria-valuemin={from}
         aria-valuemax={close.length - 1}
         aria-valuenow={shown}
-        aria-valuetext={`${shortDate(dates[shown])}: price ${price(close[shown])}, risk ${percent(risk[shown])}, ${owned ? 'owned' : 'in cash'}`}
+        aria-valuetext={`${shortDate(dates[shown])}: price ${price(close[shown])}, risk ${riskNear(risk[shown], limit)}, ${calm ? 'no warning' : 'warning'}`}
         onKeyDown={onDayKey}
         onPointerMove={(event) => props.onPreview(dayAt(event))}
         onPointerDown={(event) => props.onPreview(dayAt(event))}
@@ -127,7 +127,7 @@ export function Tape(props: Props) {
             <>
               <i className="cursor" style={{ left: x, height: priceY }} />
               <i
-                className={owned ? 'cursor cut' : 'cursor'}
+                className={calm ? 'cursor cut' : 'cursor'}
                 style={{ left: x, top: priceY }}
               />
             </>
@@ -173,17 +173,17 @@ export function Tape(props: Props) {
           className="limit-handle"
           role="slider"
           tabIndex={0}
-          aria-label="Risk limit"
+          aria-label="Warning level"
           aria-orientation="vertical"
           aria-valuemin={LOWEST_LIMIT * 100}
           aria-valuemax={Math.round(highestLimit * 100)}
           aria-valuenow={Math.round(limit * 100)}
-          aria-valuetext={`Move to cash at ${percent(limit)} risk`}
+          aria-valuetext={`Warn at ${percent(limit)} risk`}
           onKeyDown={onLimitKey}
           style={{ top: limitTop }}
           {...limitDrag}
         >
-          <span>Limit </span>
+          <span>Warn at </span>
           {percent(limit)}
           <svg viewBox="0 0 10 16" aria-hidden>
             <path d="M1 6l4-4 4 4M1 10l4 4 4-4" />
@@ -252,7 +252,7 @@ function useMorph({ subject, target, width, heights, canvases, limit, theme }: M
 
 const flat = (columns: number): Shape => ({
   height: new Float32Array(columns),
-  owned: new Float32Array(columns).fill(1),
+  calm: new Float32Array(columns).fill(1),
   risk: new Float32Array(columns),
 })
 
@@ -263,7 +263,7 @@ function blend(from: Shape, to: Shape, time: number, sweep: boolean): Shape {
     // The opening rises from left to right; other changes move all at once.
     const local = sweep ? clamp(time * 1.8 - (x / columns) * 0.8, 0, 1) : time
     const eased = 1 - (1 - local) ** 4
-    for (const part of ['height', 'owned', 'risk'] as const) {
+    for (const part of ['height', 'calm', 'risk'] as const) {
       shape[part][x] = from[part][x] + (to[part][x] - from[part][x]) * eased
     }
   }

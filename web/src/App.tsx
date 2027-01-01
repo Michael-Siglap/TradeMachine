@@ -1,7 +1,7 @@
 import { useCallback, useDeferredValue, useEffect, useRef, useState } from 'react'
 
 import { getJson, marketPath, type Forecast, type MarketName } from './api'
-import { longDate, percent } from './format'
+import { longDate, percent, riskNear } from './format'
 import { MarketPicker } from './MarketPicker'
 import { Markets } from './Markets'
 import { Paper } from './Paper'
@@ -112,7 +112,7 @@ interface MachineProps {
 }
 
 function Machine({ forecast, markets, loading, theme, onOpen }: MachineProps) {
-  const { dates, risk, worst, fall_size, defaults } = forecast
+  const { dates, risk, usual, worst, fall_size, defaults } = forecast
   const [limit, setLimit] = useState(defaults.limit)
   const settledLimit = useDeferredValue(limit) // For what is far down the page.
   const [cost, setCost] = useState(defaults.cost)
@@ -122,9 +122,11 @@ function Machine({ forecast, markets, loading, theme, onOpen }: MachineProps) {
 
   // A new market keeps the limit and cost, but its days are different ones.
   const [symbol, setSymbol] = useState(forecast.symbol)
+  const [keptLimit, setKeptLimit] = useState(limit)
   const switched = symbol !== forecast.symbol
   if (switched) {
     setSymbol(forecast.symbol)
+    setKeptLimit(limit)
     setPicked(null)
     setPreview(null)
   }
@@ -134,36 +136,31 @@ function Machine({ forecast, markets, loading, theme, onOpen }: MachineProps) {
   const last = dates.length - 1
   const day = switched ? last : (preview ?? picked ?? last)
   const latest = day === last
-  const highestLimit = Math.max(0.6, Math.ceil(Math.max(...risk) * 20) / 20)
+  // The limit kept from another market may be above this one's own range.
+  const highestLimit = Math.max(0.6, keptLimit, Math.ceil(Math.max(...risk) * 20) / 20)
   const market = forecast.kind === 'INDEX' ? `the ${forecast.name}` : forecast.name
-
-  const wants = risk[day] < limit
-  const wanted = day > 0 ? risk[day - 1] < limit : wants
-  const doing = wants ? (wanted ? 'in' : 'buying') : wanted ? 'selling' : 'out of'
 
   return (
     <main aria-busy={loading}>
       <section className="sheet call">
         <div className="headline">
           <h1>
-            The model {latest ? 'is' : 'was'} <span>{doing}</span>{' '}
+            <span>{riskNear(risk[day], limit)} risk</span>{' '}
+            <span>of a {percent(fall_size)} fall</span> <span>in </span>
           </h1>
           <MarketPicker markets={markets} onPick={onOpen}>
             {market}
           </MarketPicker>
         </div>
         <p className="lead">
-          After the close on {longDate(dates[day])}, it {latest ? 'sees' : 'saw'} a{' '}
-          {percent(risk[day])} chance of a {percent(fall_size)} fall within a month.{' '}
+          <strong>{risk[day] < limit ? 'No warning.' : 'Warning.'}</strong>{' '}
           {latest
-            ? wants
-              ? `At ${percent(limit)} it would move to cash.`
-              : `It stays in cash until that drops below ${percent(limit)}.`
-            : outcome(worst[day], fall_size)}
+            ? `That’s for the month after ${longDate(dates[day])}. Usually it’s ${percent(usual[day])}, and the model warns at ${percent(limit)}.`
+            : `That was for the month after ${longDate(dates[day])}, when ${percent(usual[day])} was usual. ${outcome(worst[day], fall_size)}`}
         </p>
         {forecast.stale && (
           <p className="notice" role="status">
-            Yahoo Finance didn’t respond, so these are saved prices.
+            Yahoo Finance didn’t return new prices, so these are saved prices.
           </p>
         )}
 
@@ -187,8 +184,8 @@ function Machine({ forecast, markets, loading, theme, onOpen }: MachineProps) {
             ))}
           </fieldset>
           <p className="legend">
-            <span className="key solid">Owned</span>
-            <span className="key hollow">In cash</span>
+            <span className="key solid">No warning</span>
+            <span className="key hollow">Warning</span>
           </p>
           {picked !== null && (
             <button className="plain" onClick={() => setPicked(null)}>
@@ -242,13 +239,12 @@ function Machine({ forecast, markets, loading, theme, onOpen }: MachineProps) {
         <div>
           <p>
             <strong>Nothing here sees the future.</strong> The model retrains once a month on what
-            was known at the time. Each call is traded one day later, at the close, and money in
-            cash earns nothing.
+            was known at the time. Acting on a warning means trading one day later, at the close.
+            Cash in dollars earns the three-month US Treasury bill rate. Other cash earns nothing.
           </p>
           <p>
             <strong>Prices come from Yahoo Finance,</strong> adjusted for splits and dividends.
-            Index prices leave dividends out, so holding one would have done a little better than
-            shown.
+            Index prices leave dividends out, so holding one would have done better than shown.
           </p>
           <p>
             <strong>It can’t place trades.</strong> It looks only at prices, not at news or company

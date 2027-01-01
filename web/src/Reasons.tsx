@@ -1,5 +1,5 @@
 import type { Forecast } from './api'
-import { longDate, percent, points } from './format'
+import { longDate, percent, points, riskNear } from './format'
 
 interface Props {
   forecast: Forecast
@@ -23,7 +23,7 @@ export function Reasons({ forecast, day, limit }: Props) {
   const strongest = steps.reduce((a, b) => (Math.abs(b.push) > Math.abs(a.push) ? b : a))
 
   // Round the scale up in tens, so it rarely changes while moving through days.
-  const highest = Math.max(limit, risk, ...steps.map((step) => step.after))
+  const highest = Math.max(limit, risk, starting, ...steps.map((step) => step.after))
   const top = Math.min(1, Math.ceil(highest * 11) / 10)
   const tick = top > 0.5 ? 0.2 : 0.1
   const at = (value: number) => `${(value / top) * 100}%`
@@ -33,7 +33,7 @@ export function Reasons({ forecast, day, limit }: Props) {
     <section className="sheet why">
       <div className="why-words">
         <h2>
-          Why {percent(risk)}
+          Why {riskNear(risk, limit)}
           {latest ? '?' : ` on ${longDate(forecast.dates[day])}?`}
         </h2>
         <p>
@@ -81,12 +81,12 @@ export function Reasons({ forecast, day, limit }: Props) {
             <span className="step-name">{latest ? 'Now' : 'That day'}</span>
             <span className="step-track">
               <i style={{ left: 0, width: at(risk) }} />
-              <b style={{ left: at(risk) }}>{percent(risk)}</b>
+              <b style={{ left: at(risk) }}>{riskNear(risk, limit)}</b>
             </span>
           </li>
         </ol>
         <p className="step-limit">
-          <span>Limit {percent(limit)}</span>
+          <span>Warns at {percent(limit)}</span>
         </p>
       </div>
     </section>

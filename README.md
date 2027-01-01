@@ -65,21 +65,45 @@ While it runs, the app also saves the model's call each day and follows it with 
 
 ## The Sample Model
 
-The model estimates how likely a market is to fall sharply within the next month (21 trading days). It owns the market while that risk is below a limit, 30% by default, and moves to cash when it isn't. What counts as sharp depends on how much the market usually moves: 5% for the S&P 500, 15% for Nvidia.
+The model estimates how likely a market is to fall sharply within the next month (21 trading days), and gives a warning when that risk reaches 30%. You can change that level in the app. What counts as sharp depends on how much the market usually moves: 5% for the S&P 500, 15% for Nvidia.
 
-It is a logistic regression on eight signals taken from past prices. Each prediction splits exactly into one contribution per signal, so the app can show why every call was made.
+It is a logistic regression on eight signals taken from past prices. Each prediction splits exactly into one contribution per signal, so the app can show where every estimate came from.
 
 ### How it is tested
 
 - It retrains once a month using only what was known at the time. A test rewrites all later prices and checks that no earlier prediction changes.
-- A call made after one day's close is traded at the next day's close.
-- Each trade costs 0.05%, and cash earns nothing.
+- To see what acting on the warnings would have made, $10,000 moves to cash on every warning and back when it ends. Each call is made after one day's close and traded at the next day's close.
+- Each trade costs 0.05%. Cash in dollars earns the three-month US Treasury bill rate. Other cash, such as the yen for the Nikkei 225, earns nothing.
+- The result is compared with always owning the same share of the market as the model did on average. Owning less makes both losses and gains smaller without any skill, so just holding isn't a fair comparison by itself.
 
 ### How well it works
 
-**It does not beat simply holding.** With the default settings, $10,000 in the S&P 500 from February 2011 to December 2026 became about $24,500 following the model and $55,600 just holding. The model also trailed on the other seven built-in markets.
+**Its warnings say something in some markets.** Its risk estimates are slightly better than always quoting how often sharp falls usually happen: about 5% less error on the S&P 500, and better on seven of the eight markets. This is how often a sharp fall followed within a month, up to December 2026:
 
-Its risk estimates are slightly better than always quoting how often sharp falls usually happen: about 5% less error on the S&P 500, and better on seven of the eight markets. Moving to cash still loses money overall, because it also misses the rebounds.
+| | After a warning | On other days | Days with a warning | Could be luck? |
+| --- | --- | --- | --- | --- |
+| S&P 500 | 24% | 15% | 10% | Yes |
+| Nasdaq-100 | 36% | 20% | 23% | Unlikely |
+| Russell 2000 | 31% | 25% | 28% | Yes |
+| Nikkei 225 | 25% | 24% | 37% | Yes |
+| Apple | 12% | 13% | 2% | Yes |
+| Nvidia | 18% | 11% | 3% | Yes |
+| Gold | 32% | 16% | 11% | Unlikely |
+| Bitcoin | 36% | 29% | 27% | Yes |
+
+Warnings come in clusters, so there are far fewer separate cases than days. A gap counts as unlikely to be luck if it stays in at least 95% of resamples, which draw whole quarters, and if at least ten quarters had a warning and ten had a day without one. Even so, with eight markets to try, one could pass by chance. Most days with a fall ahead had no warning.
+
+**Acting on them doesn't pay.** In all eight markets, moving to cash on every warning made less than always owning the same share. In seven of them it also missed the rebounds, and for gold the cost of trading was enough. It didn't lower the risk either: the worst drop was deeper in six of the eight.
+
+| S&P 500, February 2011 to December 2026 | $10,000 became | Growth a year | Worst drop |
+| --- | --- | --- | --- |
+| In cash during warnings | $25,030 | 5.9% | -37% |
+| Always 89% invested | $48,644 | 10.5% | -31% |
+| Just holding | $55,558 | 11.4% | -34% |
+
+Index prices leave out dividends, so holding one would have done better than this.
+
+So treat a warning as a hint that the next month may be rough, not as a reason to sell.
 
 An earlier version predicted whether prices would rise over the next week. It was no better than quoting the usual rate on any of the eight markets.
 
@@ -129,7 +153,7 @@ A backtest is easy to fool, because its author already knows what happened. Pape
 - **Adding a market:** the eight built-in markets are always followed. Run `python scripts/paper_trade.py MSFT` to add another.
 - **No hindsight:** a saved call is never changed, and it trades at the first close that hadn't happened yet when it was saved. Changing the model later doesn't change its record.
 - **Missed days:** if nothing was running, there is no call for that day. The account keeps what it owned.
-- **Settings:** it always uses the 30% limit and a cost of 0.05% per trade, and cash earns nothing.
+- **Settings:** it always moves to cash at 30% risk, whatever level is set in the app. Trades cost 0.05%, and cash earns interest as described [above](#how-it-is-tested).
 
 The record is kept in `paper/`, one file per market. It can't be downloaded again like prices can, and git ignores it, so back it up if you care about it.
 
@@ -142,7 +166,8 @@ Be patient: even years of calls may not be enough to tell skill from luck.
 | `src/data.py` | Downloads prices from Yahoo Finance and saves them in `data/` |
 | `src/features.py` | The eight signals |
 | `src/model.py` | Trains the model and makes each day's prediction |
-| `src/backtest.py` | Works out what following the model would have made |
+| `src/backtest.py` | Checks the warnings, and works out what acting on them would have made |
+| `src/cash.py` | Works out the interest on money that is out of the market |
 | `src/paper.py` | Saves each day's call and follows it with pretend money |
 | `src/api.py` | Serves the results to the web app |
 | `web/` | The web app (React and TypeScript) |

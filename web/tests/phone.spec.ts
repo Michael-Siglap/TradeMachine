@@ -22,7 +22,7 @@ test('sliding a finger along the chart picks a day without moving it', async ({ 
   await app.open()
   const top = (await app.chart.boundingBox())!.y
   await slide(app, page, [60, 80], [120, 0])
-  await expect(app.headline).toContainText('The model was')
+  await expect(app.lead).toContainText('That was for')
   await expect(page.getByRole('button', { name: 'Back to latest' })).toBeVisible()
   expect((await app.chart.boundingBox())!.y).toBe(top)
 })
@@ -33,9 +33,16 @@ test('the page still scrolls when a swipe starts on the chart', async ({ app, pa
   await expect.poll(() => page.evaluate(() => scrollY)).toBeGreaterThan(50)
 })
 
-test('nothing runs off the side, even with a long name', async ({ app, page }) => {
+test('nothing runs off the side, even with a long name', async ({ app }) => {
   await app.open('LONG')
   await expect(app.picker).toHaveText('Berkshire Hathaway Inc. New Class B')
-  const overflow = await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)
-  expect(overflow).toBeLessThanOrEqual(0)
+  expect(await app.overflow()).toBeLessThanOrEqual(0)
+})
+
+test('the headline takes three lines, without leaving a word on its own', async ({ app }) => {
+  await app.open()
+  const lines = await app.headline.evaluate(
+    (element) => element.getBoundingClientRect().height / parseFloat(getComputedStyle(element).fontSize),
+  )
+  expect(lines).toBeLessThan(3.5)
 })

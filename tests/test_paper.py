@@ -5,6 +5,7 @@ import numpy as np
 import pandas as pd
 import pytest
 
+from scripts import paper_trade
 from src import paper
 from src.backtest import DEFAULT_COST, STARTING_MONEY, run_backtest
 from src.data import (
@@ -95,6 +96,31 @@ def test_saving_every_day_gives_the_same_result_as_the_backtest(yahoo, close):
     pd.testing.assert_series_equal(account.result.model, expected.model)
     pd.testing.assert_series_equal(account.result.holding, expected.holding)
     assert account.missed == 0
+
+
+def test_a_paper_account_earns_interest_on_its_cash():
+    close = pd.Series([100.0, 100, 100, 100], days(4))
+    save_calls([False], close.index[:1])
+    interest = pd.Series([0.5, 0.01, 0.02, 0.03], close.index)
+    account = paper.follow_calls(close, paper.read_calls("TEST"), interest)
+    # It opens at the first close, so that day's interest isn't its own.
+    earned = STARTING_MONEY * 1.01 * 1.02 * 1.03
+    assert account.result.model.iloc[-1] == pytest.approx(earned)
+
+
+def test_the_daily_script_works_without_an_interest_rate(
+    yahoo, close, monkeypatch, capsys
+):
+    def no_rate(market):
+        raise YahooUnavailableError("No rate.")
+
+    monkeypatch.setattr(paper_trade, "load_market", lambda symbol: make_market(close))
+    monkeypatch.setattr(paper_trade, "interest_for", no_rate)
+    monkeypatch.setattr("sys.argv", ["paper_trade.py", "TEST"])
+    assert paper_trade.main() == 0  # Or the daily job would keep trying again.
+    output = capsys.readouterr()
+    assert "(new)" in output.out and "No rate." in output.err
+    assert len(paper.read_calls("TEST")) == 1
 
 
 def test_if_a_day_is_saved_twice_at_once_the_first_call_counts():

@@ -1,7 +1,7 @@
 import { memo, useEffect, useState } from 'react'
 
 import { marketPath, useLatest, type PaperRecord } from './api'
-import { longDate, moment, money, percent, shortDate } from './format'
+import { longDate, moment, money, percent, riskNear, shortDate } from './format'
 import { Growth } from './Growth'
 
 const CHECK_AGAIN = 5000
@@ -78,7 +78,7 @@ export const Paper = memo(function Paper({ symbol, market }: Props) {
           </p>
         </>
       )}
-      <div className="paper-notes">
+      <div className="notes">
         {days > 0 && days < YEAR && (
           <p>
             {days === 1 ? 'One trading day is' : `${days} trading days are`} far too few to tell
@@ -91,11 +91,20 @@ export const Paper = memo(function Paper({ symbol, market }: Props) {
             save a call, and kept what it owned.
           </p>
         )}
-        <p>This always uses the {percent(limit)} limit, whatever you set above.</p>
+        <p>It always moves to cash at {percent(limit)} risk, whatever you set above.</p>
       </div>
 
       <div className="paper-book">
-        {days >= MONTH && <Growth dates={dates} backtest={record} zoom />}
+        {days >= MONTH && (
+          <Growth
+            dates={dates}
+            lines={[
+              { name: 'The model', look: 'thick', values: model },
+              { name: 'Just holding', look: 'thin', values: holding },
+            ]}
+            zoom
+          />
+        )}
         <div>
           <h3>Every saved call</h3>
           <div className="scroll" tabIndex={0} role="region" aria-label="Every saved call">
@@ -116,7 +125,7 @@ export const Paper = memo(function Paper({ symbol, market }: Props) {
                   <tr key={call.day}>
                     <td>{shortDate(call.day)}</td>
                     <td className="saved">{moment(call.saved_at)}</td>
-                    <td>{percent(call.risk)}</td>
+                    <td>{riskNear(call.risk, limit)}</td>
                     <td>{call.own ? 'Own' : 'Cash'}</td>
                     <td>{whatFollowed(call.worst, call.fall_size)}</td>
                   </tr>
