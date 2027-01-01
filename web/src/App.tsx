@@ -12,7 +12,7 @@ import {
   type Glance,
   type MarketName,
 } from './api'
-import { Board, type Glances } from './Board'
+import { Board, bringIntoView, type Glances } from './Board'
 import { longDate, outOf100, percent, riskNear } from './format'
 import { MarketPicker } from './MarketPicker'
 import { Finding, Markets, useVerdicts, type Verdicts } from './Markets'
@@ -27,6 +27,8 @@ const DEFAULT_MARKET = '^GSPC'
 const DEFAULT_LIMIT = 0.3 // Only until the first forecast brings the real one.
 const NONE: MarketName[] = []
 const glancePath = (symbol: string) => marketPath(symbol, 'glance')
+/** A market that couldn't be opened, and why. */
+type Refusal = { symbol: string; why: string }
 const marketInAddress = () =>
   new URLSearchParams(location.search).get('market') ?? DEFAULT_MARKET
 
@@ -34,9 +36,9 @@ export function App() {
   const [theme, setTheme] = useTheme()
   const [markets, setMarkets] = useState<MarketName[]>([])
   const [forecast, setForecast] = useState<Forecast>()
-  const [problem, setProblem] = useState<string>()
+  const [problem, setProblem] = useState<Refusal>() // While no market is open at all.
+  const [refused, setRefused] = useState<Refusal>() // While another one is.
   const [opening, setOpening] = useState<string>() // The market that is on its way.
-  const [refused, setRefused] = useState<{ symbol: string; why: string }>()
   const [round, setRound] = useState(0)
   const [chosenLimit, setLimit] = useState<number>()
   const [chosenCost, setCost] = useState<number>()
@@ -91,8 +93,11 @@ export function App() {
       keepInPlace()
       setForecast(next)
       setProblem(undefined)
-      if (next.symbol !== marketInAddress()) {
-        history.pushState(null, '', `?market=${encodeURIComponent(next.symbol)}`)
+      const before = marketInAddress()
+      if (next.symbol !== before) {
+        // Only its spelling differs if the address asked for it, like ?market=msft.
+        const how = symbol === before ? 'replaceState' : 'pushState'
+        history[how](null, '', `?market=${encodeURIComponent(next.symbol)}`)
       }
     } catch (error) {
       if (request !== latestRequest.current) return
@@ -102,38 +107,50 @@ export function App() {
     }
   }, [keepInPlace])
 
+  const explain = useCallback(
+    (symbol: string, why: string) =>
+      (now.current.open ? setRefused : setProblem)({ symbol, why }),
+    [],
+  )
+
   /** The same, and the page itself says what went wrong. */
   const openOrExplain = useCallback(
     async (symbol: string) => {
       const why = await openMarket(symbol)
-      if (!why) return
-      if (now.current.open) setRefused({ symbol, why })
-      else setProblem(why)
+      if (why) explain(symbol, why)
     },
-    [openMarket],
+    [openMarket, explain],
   )
 
-  const openFromAddress = useCallback(() => {
-    getJson<MarketName[]>('/api/markets').then(
-      (list) => setMarkets((known) => (known.length ? known : list)),
-      () => {}, // Trying again asks for it again too.
-    )
-    void openOrExplain(marketInAddress())
-  }, [openOrExplain])
+  /** The same for the start of a visit, when the list of markets is needed too. */
+  const start = useCallback(
+    (symbol: string) => {
+      getJson<MarketName[]>('/api/markets').then(
+        (list) => setMarkets((known) => (known.length ? known : list)),
+        () => {}, // Trying again asks for it again too.
+      )
+      void openOrExplain(symbol)
+    },
+    [openOrExplain],
+  )
 
   const closeRefused = () => {
     // The button that had the focus goes away, so hand it to that market's own.
     const place = markets.findIndex(({ symbol }) => symbol === refused?.symbol)
-    const buttons = document.querySelectorAll<HTMLElement>('.board button')
-    buttons[Math.max(0, place)]?.focus({ preventScroll: true })
+    const button = document.querySelectorAll<HTMLElement>('.board button')[Math.max(0, place)]
+    if (button) {
+      bringIntoView(button.closest('ul')!, button)
+      button.focus({ preventScroll: true }) // The page itself stays where it is.
+    }
     setRefused(undefined)
   }
 
   useEffect(() => {
+    const openFromAddress = () => start(marketInAddress())
     openFromAddress()
     addEventListener('popstate', openFromAddress)
     return () => removeEventListener('popstate', openFromAddress)
-  }, [openFromAddress])
+  }, [start])
 
   return (
     <>
@@ -182,6 +199,7 @@ export function App() {
           cost={cost}
           theme={theme}
           onOpen={openMarket}
+          onExplain={explain}
           onOpenFromList={openOrExplain}
           onLimit={setLimit}
           onCost={setCost}
@@ -193,13 +211,13 @@ export function App() {
             <>
               <h1>That market didn’t load</h1>
               <p className="lead" role="alert">
-                {problem}
+                {problem.why}
               </p>
               <p>
-                <button className="button" onClick={openFromAddress}>
-                  Try again
+                <button className="button" onClick={() => !opening && start(problem.symbol)}>
+                  {opening ? 'Loading' : 'Try again'}
                 </button>{' '}
-                {marketInAddress() !== DEFAULT_MARKET && <a href="/">Open the S&P 500</a>}
+                {problem.symbol !== DEFAULT_MARKET && <a href="/">Open the S&P 500</a>}
               </p>
             </>
           ) : (
@@ -243,6 +261,7 @@ interface MachineProps {
   cost: number
   theme: string
   onOpen: (symbol: string) => Promise<string | undefined>
+  onExplain: (symbol: string, why: string) => void
   onOpenFromList: (symbol: string) => void
   onLimit: (limit: number) => void
   onCost: (cost: number) => void
@@ -250,7 +269,7 @@ interface MachineProps {
 
 function Machine(props: MachineProps) {
   const { forecast, markets, glances, verdicts, loading, limit, cost, theme } = props
-  const { onOpen, onOpenFromList, onLimit, onCost } = props
+  const { onOpen, onExplain, onOpenFromList, onLimit, onCost } = props
   const { dates, risk, usual, worst, fall_size } = forecast
   const [range, setRange] = useState<Range>('All')
   const [picked, setPicked] = useState<number | null>(null)
@@ -295,7 +314,7 @@ function Machine(props: MachineProps) {
             <span>{riskNear(risk[day], limit)} risk</span>{' '}
             <span>of a {percent(fall_size)} fall</span> <span>in </span>
           </h1>
-          <MarketPicker markets={markets} onPick={onOpen}>
+          <MarketPicker markets={markets} onPick={onOpen} onFailLater={onExplain}>
             {market}
           </MarketPicker>
         </div>

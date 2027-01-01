@@ -354,11 +354,52 @@ test('a market that fails while nothing is open yet says so', async ({ app, page
   await page.goto('/')
   await app.board.getByRole('button', { name: /Gold/ }).click()
   await expect(page.getByRole('heading', { name: 'That market didn’t load' })).toBeVisible()
+  const late = page.waitForResponse('**/%5EGSPC/forecast')
   release() // Too late to count, and it must not take the message away.
+  await (await late).finished()
   await page.waitForTimeout(300)
   await expect(page.getByRole('alert')).toContainText('Yahoo Finance is down.')
+  await page.unroute('**/GC%3DF/forecast')
   await page.getByRole('button', { name: 'Try again' }).click()
-  await expect(app.picker).toHaveText('the S&P 500', { timeout: 15_000 })
+  await expect(app.picker).toHaveText('Gold', { timeout: 15_000 })
+  await expect(page).toHaveURL(/\?market=GC%3DF$/)
+})
+
+test('a market in lower case in the address doesn’t block the way back', async ({ app, page }) => {
+  await app.open()
+  await app.open('btc-usd')
+  await expect(page).toHaveURL(/\?market=BTC-USD$/)
+  await page.goBack()
+  await expect(app.picker).toHaveText('the S&P 500')
+})
+
+test('a look-up that was left alone doesn’t take the reader along', async ({ app, page }) => {
+  await app.open()
+  for (const works of [true, false]) {
+    const { held, release } = hold()
+    await page.route('**/LONG/forecast', async (route) => {
+      await held
+      if (works) await route.continue()
+      else await route.fulfill({ status: 503, json: { message: 'Yahoo Finance is down.' } })
+    })
+    await app.look('LONG')
+    if (works) {
+      await app.board.getByRole('button', { name: /Gold/ }).click()
+      await expect(app.picker).toHaveText('Gold')
+    } else {
+      await page.locator('.intro').click() // Closes the list.
+    }
+    await page.evaluate(() => scrollTo({ top: 1500, behavior: 'instant' }))
+    const answer = page.waitForResponse('**/LONG/forecast')
+    release()
+    await (await answer).finished()
+    await page.waitForTimeout(300)
+    expect(await page.evaluate(() => scrollY)).toBe(1500)
+    await expect(app.picker).not.toBeFocused()
+    await expect(page.getByRole('alert')).toHaveCount(works ? 0 : 1)
+    await page.unroute('**/LONG/forecast')
+  }
+  await expect(page.getByRole('alert')).toContainText('Yahoo Finance is down.')
 })
 
 test('going back to a market that can’t be opened says why', async ({ app, page }) => {
@@ -385,6 +426,20 @@ test('closing the message leaves the page and the focus where they were', async 
   await expect(page.getByRole('alert')).toBeHidden()
   await expect(nvidia).toBeFocused()
   expect(await page.evaluate(() => scrollY)).toBe(1500)
+})
+
+test('closing the message on a phone shows where the focus went', async ({ app, page }) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  await app.open()
+  await page.route('**/BTC-USD/forecast', (route) =>
+    route.fulfill({ status: 503, json: { message: 'Yahoo Finance is down.' } }),
+  )
+  const bitcoin = app.board.getByRole('button', { name: /Bitcoin/ })
+  await expect(bitcoin).not.toBeInViewport()
+  await page.locator('.others').getByRole('button', { name: /Bitcoin/ }).click()
+  await page.getByRole('alert').getByRole('button', { name: 'Close' }).press('Enter')
+  await expect(bitcoin).toBeFocused()
+  await expect(bitcoin).toBeInViewport({ ratio: 1 })
 })
 
 test('a market that was given up for another is no longer opening', async ({ app, page }) => {
@@ -421,12 +476,20 @@ test('a market that failed to be compared gets another chance', async ({ app, pa
 })
 
 test('the comparison is asked for once, at the real cost', async ({ app, page }) => {
+  const rows = page.locator('.every tbody tr', { hasText: 'points' })
+  await app.open()
+  await expect(rows).toHaveCount(8, { timeout: 15_000 })
+  // Again, now that the server has every answer, and only the forecast is slow.
   const asked: string[] = []
   page.on('request', (request) => {
     if (request.url().includes('/verdict?')) asked.push(new URL(request.url()).search)
   })
-  await app.open()
-  await expect(page.locator('.every tbody tr', { hasText: 'points' })).toHaveCount(8, { timeout: 15_000 })
+  await page.route('**/forecast', async (route) => {
+    await page.waitForTimeout(600)
+    await route.continue()
+  })
+  await page.reload()
+  await expect(rows).toHaveCount(8, { timeout: 15_000 })
   await page.waitForTimeout(400)
   expect(asked).toEqual(Array(8).fill('?limit=0.3&cost=0.0005'))
 })

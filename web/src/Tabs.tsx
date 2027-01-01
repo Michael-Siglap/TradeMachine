@@ -41,6 +41,9 @@ export function goTo(id: string, behavior: ScrollBehavior = 'smooth') {
   for (const event of ['wheel', 'touchmove', 'keydown']) {
     addEventListener(event, end, { signal, passive: true })
   }
+  // The scrollbar belongs to the page as a whole. Anything else may be pressed.
+  const onPress = ({ target }: Event) => target === document.documentElement && end()
+  addEventListener('pointerdown', onPress, { signal })
   setTimeout(end, UNDERWAY)
 }
 
