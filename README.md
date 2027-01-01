@@ -94,13 +94,29 @@ This is the baseline for the next model to beat. It is a learning project, not f
 | `src/api.py` | Serves the results to the web app |
 | `web/` | The web app (React and TypeScript) |
 | `tests/` | Python tests |
+| `web/tests/` | Browser tests |
 
 ### Development
+
+Run the Python tests from the project folder:
 
 ```
 pip install -r requirements-dev.txt
 python -m pytest
 ```
+
+The browser tests build the web app, open it in Chromium and use it the way a person would. They need the Python packages above, so keep your virtual environment active:
+
+```
+cd web
+npm install
+npx playwright install chromium
+npm test
+```
+
+The `playwright install` step is only needed the first time and after Playwright is updated. If Python isn't called `python` on your computer, set `PYTHON` to its full path.
+
+Both sets of tests use made-up prices, so neither needs Yahoo Finance.
 
 To work on the web app with live reloading, run `python scripts/serve.py` in one terminal and `npm run dev` inside `web/` in another.
 

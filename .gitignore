@@ -163,4 +163,5 @@ cython_debug/
 /ml_trade_env/
 /data/
 node_modules/
+/web/test-results/
 .DS_Store
