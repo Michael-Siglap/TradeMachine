@@ -133,7 +133,7 @@ The VIX is the size of swing that options traders expect in the S&P 500 over the
 | Three swings | 7.3% | 12.0% | 3.6% | 7.6% |
 | Three swings and the VIX | 7.3% | 11.5% | 3.6% | 7.5% |
 
-Adding the VIX made no real difference, so it was not added to the app. For the S&P 500, it mostly repeats what recent swings already show. For the other two, it says less about the next month than their own swings do. Run `python scripts/vix_test.py` to see the full result and the rules.
+Adding the VIX made no real difference, so it was not added to the app. For the S&P 500, it mostly repeats what recent swings already show. For the other two, it says less about the next month than their own swings do. Run `python scripts/vix_test.py` to see the full result. The rules are at the top of that file.
 
 The same test says something about the first model, which had never been tried on those years either:
 
@@ -166,7 +166,7 @@ The model was built while looking at the app's eight markets, so its results the
 - **Acting on the warnings still didn't pay.** In seven of the eight, moving to cash on every warning made less than always owning the same share. The exception was natural gas, whose prices jump between contracts in ways nobody could have earned.
 - **It isn't final proof.** These markets went through the same crises as the app's. Only calls saved in advance can settle it.
 
-Run `python scripts/new_markets_test.py` to see the full result and the rules.
+Run `python scripts/new_markets_test.py` to see the full result. The rules are at the top of that file.
 
 ### If you try another model
 

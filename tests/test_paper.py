@@ -141,6 +141,24 @@ def test_the_daily_script_shows_what_followed_the_calls(
     assert late.startswith("Saved late") and late.endswith("TEST 6")
 
 
+def test_the_daily_script_carries_on_after_a_market_that_fails(
+    yahoo, close, monkeypatch, capsys
+):
+    def load(symbol, **_):
+        if symbol == "DOWN":
+            raise YahooUnavailableError("Yahoo Finance is down.")
+        return make_market(close)
+
+    monkeypatch.setattr(paper, "load_market", load)
+    monkeypatch.setattr(paper_trade, "load_market", load)
+    monkeypatch.setattr(paper_trade, "interest_for", lambda market: None)
+    monkeypatch.setattr("sys.argv", ["paper_trade.py", "DOWN", "TEST"])
+    assert paper_trade.main() == 1  # So that the daily job tries again.
+    output = capsys.readouterr()
+    assert "Yahoo Finance is down." in output.out + output.err
+    assert "(new)" in output.out and len(paper.read_calls("TEST")) == 1
+
+
 def test_falls_are_counted_after_warnings_and_after_other_days():
     index = days(50)
     close = pd.Series(100.0, index, name="Close")
