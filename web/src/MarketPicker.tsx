@@ -56,7 +56,9 @@ export function MarketPicker({ children, markets, onPick }: Props) {
     } else if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
       event.preventDefault()
       const move = event.key === 'ArrowDown' ? 1 : -1
-      setActive((active + move + options.length) % options.length)
+      const next = (active + move + options.length) % options.length
+      setActive(next)
+      document.getElementById(`market-${next}`)?.scrollIntoView({ block: 'nearest' })
     } else if (event.key === 'Enter' && options[active] && !busy) {
       event.preventDefault()
       void pick(options[active].symbol)

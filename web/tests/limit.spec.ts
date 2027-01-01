@@ -40,7 +40,7 @@ test('dragging the limit changes the chart and the results', async ({ app, page 
   await expect(app.results).not.toHaveText(results)
   await expectResults(app, limit)
   await expect.poll(() => app.shareCalm()).toBeLessThan(calm)
-  await expect(app.lead).toContainText('That’s for') // Dragging didn't pick a day.
+  await expect(app.lead).toContainText('arning as of') // Dragging didn't pick a day.
 })
 
 test('the dashed line can be dragged too', async ({ app, page }) => {
@@ -82,13 +82,14 @@ test('the headline gives the risk, and the level decides if it is a warning', as
   const now = risk.at(-1)!
   await app.open()
   await expect(app.headline).toContainText(`${percent(now)} risk of a ${percent(fall_size)} fall`)
-  await expect(app.lead).toContainText(`Usually it’s ${percent(usual.at(-1)!)}`)
+  await expect(app.lead).toContainText(`after about ${Math.round(now * 100)} of 100 days like this.`)
+  await expect(app.lead).toContainText(`Usually it’s ${Math.round(usual.at(-1)! * 100)}.`)
 
   const level = page.getByLabel('Warn when the risk reaches')
   await level.fill(String(Math.floor(now * 100)))
-  await expect(app.lead).toContainText(/^Warning\./)
+  await expect(app.lead).toContainText('Warning as of')
   await level.fill(String(Math.floor(now * 100) + 1))
-  await expect(app.lead).toContainText(/^No warning\./)
+  await expect(app.lead).toContainText('No warning as of')
 })
 
 test('a risk just below the level never reads as if it had reached it', async ({ app, page }) => {
@@ -97,7 +98,8 @@ test('a risk just below the level never reads as if it had reached it', async ({
   await page.route('**/forecast', (route) => route.fulfill({ json: forecast }))
   await app.open()
   await expect(app.headline).toContainText('29.9% risk of a')
-  await expect(app.lead).toContainText('No warning.')
+  await expect(app.lead).toContainText('after about 29 of 100 days')
+  await expect(app.lead).toContainText('No warning as of')
   await expect(page.locator('.why h2')).toHaveText('Why 29.9%?')
 })
 
@@ -232,6 +234,25 @@ test('a level that always or never warns has nothing to compare', async ({ app, 
   await expect(app.warnings).toContainText('At this level it always warns.')
   await expect(page.locator('.money h2')).toHaveText('At this level it never leaves cash.')
   await expect(app.warnings).not.toContainText('Most days with a fall ahead')
+})
+
+test('the two rates are drawn as squares out of a hundred', async ({ app, page }) => {
+  const answer = await app.backtest('^GSPC', '')
+  const show = async (after: number | null, otherwise: number | null) => {
+    await page.route('**/backtest?*', (route) =>
+      route.fulfill({ json: { ...answer, warnings: { ...answer.warnings, after, otherwise } } }),
+    )
+    await app.open()
+  }
+  const pictures = app.warnings.locator('.hundred')
+  await show(0.243, 0.151)
+  await expect(pictures.nth(0).locator('.filled')).toHaveCount(24)
+  await expect(pictures.nth(0)).toContainText('24% After a warning')
+  await expect(pictures.nth(1).locator('.filled')).toHaveCount(15)
+  await expect(pictures.nth(1).locator('.squares i')).toHaveCount(100)
+  await show(null, 0.151)
+  await expect(pictures).toHaveCount(1)
+  await expect(pictures).toContainText('On other days')
 })
 
 test('a gap that could be luck is pointed out', async ({ app, page }) => {

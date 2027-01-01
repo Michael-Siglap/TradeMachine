@@ -39,6 +39,9 @@ export const riskNear = (risk: number, limit: number) =>
     ? percent(Math.floor(risk * 1000) / 1000, 1)
     : percent(risk)
 
+/** The same risk as a count, so 29.9% is 29 of 100 and not yet 30. */
+export const outOf100 = (risk: number, limit = 0) => parseInt(riskNear(risk, limit))
+
 export const points = (value: number) => {
   const text = (Math.abs(value) * 100).toFixed(1)
   if (text === '0.0') return '0'

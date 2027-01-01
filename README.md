@@ -61,7 +61,9 @@ Welcome to our community project focused on leveraging machine learning (ML) to 
    python scripts/serve.py
    ```
 
-While it runs, the app also saves the model's call each day and follows it with pretend money. See [Paper Trading](#paper-trading).
+The page opens with today's risk in the S&P 500 and what that number means. Below it are the reasons, how often sharp falls really followed a warning, what acting on the warnings would have made, and all eight markets side by side.
+
+While it runs, the app also saves the model's call each day and follows it with pretend money. The page calls this the live test. See [Paper Trading](#paper-trading).
 
 ## The Sample Model
 

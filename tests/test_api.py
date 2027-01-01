@@ -213,6 +213,18 @@ def test_defaults_are_shared_with_the_front_end(client):
     assert body["defaults"]["limit"] == DEFAULT_LIMIT
 
 
+def test_the_short_verdict_agrees_with_the_backtest(client):
+    query = {"limit": 0.25, "cost": 0.002}
+    full = client.get("/api/markets/TEST/backtest", params=query).json()
+    short = client.get("/api/markets/TEST/verdict", params=query).json()
+    assert short["symbol"] == "TEST" and short["warnings"] == full["warnings"]
+    assert short["share"] == full["share"]
+    for name in ("model", "same_share"):
+        assert short[name] == full["summary"][name]
+    dates = client.get("/api/markets/TEST/forecast").json()["dates"]
+    assert short["since"] == dates[0]
+
+
 def test_paper_trading_lists_the_saved_calls(client, close):
     empty = client.get("/api/markets/TEST/paper").json()
     assert empty["calls"] == [] and empty["model"] == [] and not empty["followed"]

@@ -1,15 +1,18 @@
 import type { Forecast } from './api'
-import { longDate, percent, points, riskNear } from './format'
+import { longDate, percent, points, riskNear, shortDate } from './format'
 
 interface Props {
   forecast: Forecast
   day: number
   limit: number
+  onPick: (day: number) => void
 }
 
 /** How the day's signals added up, one step at a time. */
-export function Reasons({ forecast, day, limit }: Props) {
-  const latest = day === forecast.dates.length - 1
+export function Reasons({ forecast, day, limit, onPick }: Props) {
+  const last = forecast.dates.length - 1
+  const latest = day === last
+  const highestDay = forecast.risk.indexOf(Math.max(...forecast.risk))
   const risk = forecast.risk[day]
   const starting = forecast.starting[day]
 
@@ -30,7 +33,7 @@ export function Reasons({ forecast, day, limit }: Props) {
   const verb = latest ? ['is', 'adds', 'takes off'] : ['was', 'added', 'took off']
 
   return (
-    <section className="sheet why">
+    <section className="sheet why" id="why" aria-label="Why" tabIndex={-1}>
       <div className="why-words">
         <h2>
           Why {riskNear(risk, limit)}
@@ -44,6 +47,27 @@ export function Reasons({ forecast, day, limit }: Props) {
           The biggest push {verb[0]} {DESCRIPTIONS[strongest.key].sentence(strongest.value)}, which{' '}
           {strongest.push < 0 ? verb[2] : verb[1]} {points(Math.abs(strongest.push)).slice(1)} points.
         </p>
+        <p>
+          {day === highestDay
+            ? 'That is the highest its risk has been.'
+            : `Its risk was highest on ${longDate(forecast.dates[highestDay])}, at ${riskNear(forecast.risk[highestDay], limit)}.`}{' '}
+          <button className="plain" onClick={() => onPick(day === highestDay ? last : highestDay)}>
+            {day === highestDay ? 'Show the latest day' : 'Show that day'}
+          </button>
+        </p>
+        <div className="stepper" role="group" aria-label="Move through the days">
+          <button aria-label="The day before" disabled={day === 0} onClick={() => onPick(day - 1)}>
+            <svg viewBox="0 0 24 24" aria-hidden>
+              <path d="M15 5l-7 7 7 7" />
+            </svg>
+          </button>
+          <span>{shortDate(forecast.dates[day])}</span>
+          <button aria-label="The day after" disabled={latest} onClick={() => onPick(day + 1)}>
+            <svg viewBox="0 0 24 24" aria-hidden>
+              <path d="M9 5l7 7-7 7" />
+            </svg>
+          </button>
+        </div>
       </div>
 
       <div className="steps" style={{ '--limit': at(limit) } as React.CSSProperties}>

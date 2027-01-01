@@ -6,7 +6,7 @@ test('pointing at the chart shows that day, and leaving returns to the latest', 
   await app.expectLatest(forecast)
 
   await app.pointAt(0.5)
-  await expect(app.lead).toContainText('That was for')
+  await expect(app.lead).toContainText('computer model expected')
   const day = await app.dayShown()
   expect(Math.abs(day - forecast.dates.length / 2)).toBeLessThan(3)
   await app.expectDay(forecast, day)
@@ -37,7 +37,7 @@ test('zooming in lets go of a day that is no longer on the chart', async ({ app,
   await page.mouse.down()
   await page.mouse.up()
   await app.pointAway()
-  await expect(app.lead).toContainText('That was for')
+  await expect(app.lead).toContainText('computer model expected')
 
   await page.getByText('1 year', { exact: true }).click()
   await app.expectLatest(forecast)
@@ -54,6 +54,36 @@ test('the arrow, Home and End keys move through the days', async ({ app }) => {
   await app.expectDay(forecast, 0)
   await app.day.press('End')
   await app.expectLatest(forecast)
+})
+
+test('the reasons can move through the days too', async ({ app, page }) => {
+  const forecast = await app.forecast('^GSPC')
+  const last = forecast.dates.length - 1
+  const highest = forecast.risk.indexOf(Math.max(...forecast.risk))
+  await app.open()
+  const why = page.locator('.why')
+  await expect(why.getByRole('button', { name: 'The day after' })).toBeDisabled()
+  await why.getByRole('button', { name: 'The day before' }).click()
+  await app.expectDay(forecast, last - 1)
+  await why.getByRole('button', { name: 'The day after' }).click()
+  await app.expectLatest(forecast)
+
+  await why.getByRole('button', { name: 'Show that day' }).click()
+  await app.expectDay(forecast, highest)
+  await expect(why).toContainText('That is the highest its risk has been.')
+  await why.getByRole('button', { name: 'Show the latest day' }).click()
+  await app.expectLatest(forecast)
+})
+
+test('a day outside the chosen range brings the whole chart back', async ({ app, page }) => {
+  const forecast = await app.forecast('^GSPC')
+  const highest = forecast.risk.indexOf(Math.max(...forecast.risk))
+  expect(highest).toBeLessThan(forecast.dates.length - 252)
+  await app.open()
+  await page.getByText('1 year', { exact: true }).click()
+  await page.locator('.why').getByRole('button', { name: 'Show that day' }).click()
+  await app.expectDay(forecast, highest)
+  await expect(page.getByRole('radio', { name: 'All' })).toBeChecked()
 })
 
 test('the chart stays put while the text above it changes', async ({ app }) => {

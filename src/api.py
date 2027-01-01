@@ -220,6 +220,29 @@ def backtest(
     )
 
 
+@app.get("/api/markets/{symbol:path}/verdict")
+def verdict(
+    symbol: str,
+    limit: float = Query(DEFAULT_LIMIT, ge=0, le=1),
+    cost: float = Query(DEFAULT_COST, ge=0, le=0.05),
+) -> JSONResponse:
+    """The backtest in a few numbers, for comparing markets."""
+    with _working_on(symbol) as loaded:
+        interest = _interest(loaded.market)
+        result = run_backtest(loaded.forecast, limit, cost, interest)
+        warnings = check_warnings(loaded.forecast, limit)
+    return JSONResponse(
+        {
+            **_identity(loaded),
+            "since": _days(loaded.forecast.close.index[:1])[0],
+            "warnings": {"limit": limit, **warnings},
+            "share": result.share,
+            "model": summarize(result.model),
+            "same_share": summarize(result.same_share),
+        }
+    )
+
+
 @app.get("/api/markets/{symbol:path}/paper")
 def paper(symbol: str) -> JSONResponse:
     """The calls saved as they were made, and what following them has made."""

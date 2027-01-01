@@ -29,9 +29,9 @@ export class App {
 
   async open(symbol = '^GSPC') {
     await this.page.goto(`/?market=${encodeURIComponent(symbol)}`)
-    // The first visit trains the model, which is slow while other tests run.
+    // The first visit trains the models, which is slow while other tests run.
     await expect(this.day).toBeVisible({ timeout: 15_000 })
-    await expect(this.results).toBeVisible()
+    await expect(this.results).toBeVisible({ timeout: 15_000 })
   }
 
   async forecast(symbol: string): Promise<Forecast> {
@@ -83,7 +83,7 @@ export class App {
   }
 
   async expectLatest(forecast: Forecast) {
-    await expect(this.lead).toContainText('That’s for')
+    await expect(this.lead).toContainText('arning as of')
     await this.expectDay(forecast, forecast.dates.length - 1)
   }
 

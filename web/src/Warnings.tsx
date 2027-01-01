@@ -1,5 +1,6 @@
 import type { Backtest, Forecast } from './api'
 import { longDate, percent, share } from './format'
+import { Hundred } from './Hundred'
 import { Slider } from './Slider'
 import { LOWEST_LIMIT } from './Tape'
 
@@ -16,52 +17,62 @@ export function Warnings({ forecast, found, limit, highestLimit, onLimit }: Prop
   const { after, otherwise, caught, stretches, luck } = found
 
   return (
-    <section className="sheet warnings">
-      <h2>{verdict(found, forecast)}</h2>
-      <p className="lead">{evidence(found, forecast)}</p>
-      {after !== null && otherwise !== null && (
-        <div className="notes">
-          {luck && compare(after, otherwise) !== 0 && (
-            <p>
-              That could still be luck. Warnings come in stretches, and there{' '}
-              {stretches === 1 ? 'was only one' : `were ${stretches}`}.
-            </p>
-          )}
-          {caught !== null && caught < 0.5 && (
-            <p>
-              {caught === 0
-                ? 'No day with a fall ahead had a warning.'
-                : `Most days with a fall ahead had no warning. Only ${share(caught)} did.`}
-            </p>
+    <>
+      <div className="split evidence">
+        <div>
+          <h2>{verdict(found, forecast)}</h2>
+          <p className="lead">{evidence(found, forecast)}</p>
+          {after !== null && otherwise !== null && (
+            <div className="notes">
+              {luck && compare(after, otherwise) !== 0 && (
+                <p>
+                  That could still be luck. Warnings come in stretches, and there{' '}
+                  {stretches === 1 ? 'was only one' : `were ${stretches}`}.
+                </p>
+              )}
+              {caught !== null && caught < 0.5 && (
+                <p>
+                  {caught === 0
+                    ? 'No day with a fall ahead had a warning.'
+                    : `Most days with a fall ahead had no warning. Only ${share(caught)} did.`}
+                </p>
+              )}
+            </div>
           )}
         </div>
-      )}
-
-      <div className="settings">
-        <Slider
-          label="Warn when the risk reaches"
-          value={Math.round(limit * 100)}
-          shown={percent(limit)}
-          min={LOWEST_LIMIT * 100}
-          max={Math.round(highestLimit * 100)}
-          step={1}
-          onChange={(value) => onLimit(value / 100)}
-        />
-        <p className="caution">
-          You can often find a level that would have done better. That is hindsight, and it says
-          little about next year.{' '}
-          <button
-            className="plain"
-            disabled={limit === forecast.defaults.limit}
-            onClick={() => onLimit(forecast.defaults.limit)}
-          >
-            Reset the level
-          </button>
-        </p>
+        <div className="hundreds">
+          <h3>
+            Of every 100 days, how many had a {percent(forecast.fall_size)} fall within a month?
+          </h3>
+          {after !== null && <Hundred value={after}>After a warning</Hundred>}
+          {otherwise !== null && <Hundred value={otherwise}>On other days</Hundred>}
+        </div>
+        <div className="settings">
+          <Slider
+            label="Warn when the risk reaches"
+            value={Math.round(limit * 100)}
+            shown={percent(limit)}
+            min={LOWEST_LIMIT * 100}
+            max={Math.round(highestLimit * 100)}
+            step={1}
+            onChange={(value) => onLimit(value / 100)}
+          />
+          <p className="caution">
+            You can often find a level that would have done better. That is hindsight, and it says
+            little about next year.{' '}
+            <button
+              className="plain"
+              disabled={limit === forecast.defaults.limit}
+              onClick={() => onLimit(forecast.defaults.limit)}
+            >
+              Reset the level
+            </button>
+          </p>
+        </div>
       </div>
 
       <Estimates forecast={forecast} />
-    </section>
+    </>
   )
 }
 

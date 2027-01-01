@@ -1,16 +1,32 @@
-import { useCallback, useDeferredValue, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 
-import { getJson, marketPath, type Forecast, type MarketName } from './api'
-import { longDate, percent, riskNear } from './format'
+import {
+  backtestPath,
+  GLANCE,
+  getJson,
+  getReady,
+  marketPath,
+  paperPath,
+  useEveryMarket,
+  type Forecast,
+  type Glance,
+  type MarketName,
+} from './api'
+import { Board, type Glances } from './Board'
+import { longDate, outOf100, percent, riskNear } from './format'
 import { MarketPicker } from './MarketPicker'
-import { Markets } from './Markets'
+import { Finding, Markets, useVerdicts, type Verdicts } from './Markets'
 import { Paper } from './Paper'
 import { Reasons } from './Reasons'
 import { Record } from './Record'
+import { Tabs } from './Tabs'
 import { RANGES, Tape, type Range } from './Tape'
 import { useTheme } from './useTheme'
 
 const DEFAULT_MARKET = '^GSPC'
+const DEFAULT_LIMIT = 0.3 // Only until the first forecast brings the real one.
+const NONE: MarketName[] = []
+const glancePath = (symbol: string) => marketPath(symbol, 'glance')
 const marketInAddress = () =>
   new URLSearchParams(location.search).get('market') ?? DEFAULT_MARKET
 
@@ -20,7 +36,43 @@ export function App() {
   const [forecast, setForecast] = useState<Forecast>()
   const [problem, setProblem] = useState<string>()
   const [loading, setLoading] = useState(true)
+  const [opening, setOpening] = useState<string>() // Chosen from a list, and on its way.
+  const [refused, setRefused] = useState<string>() // Why that didn't work.
+  const [round, setRound] = useState(0)
+  const [chosenLimit, setLimit] = useState<number>()
+  const [chosenCost, setCost] = useState<number>()
   const latestRequest = useRef(0)
+  const limit = chosenLimit ?? forecast?.defaults.limit ?? DEFAULT_LIMIT
+  const cost = chosenCost ?? forecast?.defaults.cost ?? 0
+
+  // The open market goes first. Training the others meanwhile would slow it.
+  const others = useEveryMarket<Glance>(forecast || problem ? markets : NONE, glancePath, round)
+  const glances = useMemo(
+    () => (forecast ? { ...others.answers, [forecast.symbol]: glanceAt(forecast) } : others.answers),
+    [others.answers, forecast],
+  )
+
+  // They come after the glances in the queue, so the board fills up first.
+  const verdicts = useVerdicts(forecast ? markets : NONE, limit, cost)
+
+  // A newer forecast means the glances are from before the latest close.
+  const lastGlances = useRef(others.answers)
+  useEffect(() => {
+    lastGlances.current = others.answers
+  })
+  useEffect(() => {
+    const glance = forecast && lastGlances.current[forecast.symbol]
+    if (glance && (glance === 'failed' || glance.date < forecast.dates.at(-1)!)) {
+      setRound((round) => round + 1)
+    }
+  }, [forecast])
+
+  // What to have ready when the market changes, without a new openMarket.
+  const now = useRef({ limit, cost, open: false })
+  useEffect(() => {
+    now.current = { limit, cost, open: forecast !== undefined }
+  })
+  const keepInPlace = useStayingInPlace(forecast?.symbol)
 
   /** Show a market. Returns what went wrong, if anything did. */
   const openMarket = useCallback(async (symbol: string) => {
@@ -28,9 +80,16 @@ export function App() {
     setLoading(true)
     try {
       const next = await getJson<Forecast>(marketPath(symbol, 'forecast'))
+      if (now.current.open) {
+        // Then the sheets further down change at once too, and keep their size.
+        const { limit, cost } = now.current
+        await getReady(backtestPath(next.symbol, limit, cost), paperPath(next.symbol))
+      }
       if (request !== latestRequest.current) return
+      keepInPlace()
       setForecast(next)
       setProblem(undefined)
+      setRefused(undefined)
       if (next.symbol !== marketInAddress()) {
         history.pushState(null, '', `?market=${encodeURIComponent(next.symbol)}`)
       }
@@ -40,16 +99,30 @@ export function App() {
     } finally {
       if (request === latestRequest.current) setLoading(false)
     }
-  }, [])
+  }, [keepInPlace])
 
-  const openFromAddress = useCallback(
-    async () => setProblem(await openMarket(marketInAddress())),
+  const openFromAddress = useCallback(async () => {
+    getJson<MarketName[]>('/api/markets').then(
+      (list) => setMarkets((known) => (known.length ? known : list)),
+      () => {}, // Trying again asks for it again too.
+    )
+    setProblem(await openMarket(marketInAddress()))
+  }, [openMarket])
+
+  /** The same from a list of markets, where there is no room to say how it went. */
+  const openFromList = useCallback(
+    async (symbol: string) => {
+      setRefused(undefined)
+      setOpening(symbol)
+      const wentWrong = await openMarket(symbol)
+      if (wentWrong) setRefused(wentWrong)
+      setOpening((now) => (now === symbol ? undefined : now))
+    },
     [openMarket],
   )
 
   useEffect(() => {
     void openFromAddress()
-    getJson<MarketName[]>('/api/markets').then(setMarkets, () => {})
     addEventListener('popstate', openFromAddress)
     return () => removeEventListener('popstate', openFromAddress)
   }, [openFromAddress])
@@ -60,6 +133,17 @@ export function App() {
         <a className="wordmark" href="/">
           TradeMachine
         </a>
+        <p className="board-note">
+          <span>Each market’s risk of a sharp fall. </span>A box means a warning.
+        </p>
+        <Board
+          markets={markets}
+          glances={glances}
+          current={forecast?.symbol}
+          opening={opening}
+          limit={limit}
+          onOpen={openFromList}
+        />
         <button
           className="theme"
           aria-label={theme === 'dark' ? 'Use light colours' : 'Use dark colours'}
@@ -70,17 +154,33 @@ export function App() {
             <path d="M12 3a9 9 0 0 1 0 18z" />
           </svg>
         </button>
+        {refused && (
+          <p className="refused" role="alert">
+            {refused}{' '}
+            <button className="plain" onClick={() => setRefused(undefined)}>
+              Close
+            </button>
+          </p>
+        )}
       </header>
       {forecast ? (
         <Machine
           forecast={forecast}
           markets={markets}
+          glances={glances}
+          verdicts={verdicts}
           loading={loading}
+          limit={limit}
+          cost={cost}
           theme={theme}
           onOpen={openMarket}
+          onOpenFromList={openFromList}
+          onLimit={setLimit}
+          onCost={setCost}
         />
       ) : (
         <main className="sheet call waiting">
+          <Intro />
           {problem ? (
             <>
               <h1>That market didn’t load</h1>
@@ -95,7 +195,7 @@ export function App() {
               </p>
             </>
           ) : (
-            <h1 role="status">Reading twenty years of prices</h1>
+            <h1 role="status">Reading years of prices</h1>
           )}
         </main>
       )}
@@ -103,19 +203,47 @@ export function App() {
   )
 }
 
+/** What the less familiar names stand for. */
+const ABOUT: { [symbol: string]: string } = {
+  '^GSPC': 'The S&P\u00a0500 is 500 large US companies.',
+  '^NDX': 'The Nasdaq-100 is 100 large companies, many in tech.',
+  '^RUT': 'The Russell 2000 is about 2,000 smaller US companies.',
+  '^N225': 'The Nikkei 225 is 225 large Japanese companies.',
+}
+
+/** Keeps room for the longest case, so the chart below holds still. */
+const LONGEST =
+  'No warning as of September 30, 2026. It warns at 30%. Its warnings look like more than luck in 8 of 8 markets, including this one.'
+
+/** What this is. It comes first, even while there is nothing else to show. */
+function Intro() {
+  return (
+    <p className="intro">
+      TradeMachine uses past prices to estimate how likely a market is to fall sharply within a
+      month. Use it to learn, not to trade.
+    </p>
+  )
+}
+
 interface MachineProps {
   forecast: Forecast
   markets: MarketName[]
+  glances: Glances
+  verdicts: Verdicts
   loading: boolean
+  limit: number
+  cost: number
   theme: string
   onOpen: (symbol: string) => Promise<string | undefined>
+  onOpenFromList: (symbol: string) => void
+  onLimit: (limit: number) => void
+  onCost: (cost: number) => void
 }
 
-function Machine({ forecast, markets, loading, theme, onOpen }: MachineProps) {
-  const { dates, risk, usual, worst, fall_size, defaults } = forecast
-  const [limit, setLimit] = useState(defaults.limit)
-  const settledLimit = useDeferredValue(limit) // For what is far down the page.
-  const [cost, setCost] = useState(defaults.cost)
+function Machine(props: MachineProps) {
+  const { forecast, markets, glances, verdicts, loading, limit, cost, theme } = props
+  const { onOpen, onOpenFromList, onLimit, onCost } = props
+  const { dates, risk, usual, worst, fall_size } = forecast
   const [range, setRange] = useState<Range>('All')
   const [picked, setPicked] = useState<number | null>(null)
   const [preview, setPreview] = useState<number | null>(null)
@@ -139,10 +267,20 @@ function Machine({ forecast, markets, loading, theme, onOpen }: MachineProps) {
   // The limit kept from another market may be above this one's own range.
   const highestLimit = Math.max(0.6, keptLimit, Math.ceil(Math.max(...risk) * 20) / 20)
   const market = forecast.kind === 'INDEX' ? `the ${forecast.name}` : forecast.name
+  const about = ABOUT[forecast.symbol] ?? ''
+  const pick = (next: number) => {
+    setPicked(next === last ? null : next)
+    if (next <= last - RANGES[range]) setRange('All') // Keep it on the chart.
+  }
+
+  useEffect(() => {
+    document.title = `${percent(risk[last])} risk, ${forecast.name} | TradeMachine`
+  }, [forecast])
 
   return (
     <main aria-busy={loading}>
-      <section className="sheet call">
+      <section className="sheet call" id="today" aria-label="Today" tabIndex={-1}>
+        <Intro />
         <div className="headline">
           <h1>
             <span>{riskNear(risk[day], limit)} risk</span>{' '}
@@ -152,12 +290,24 @@ function Machine({ forecast, markets, loading, theme, onOpen }: MachineProps) {
             {market}
           </MarketPicker>
         </div>
-        <p className="lead">
-          <strong>{risk[day] < limit ? 'No warning.' : 'Warning.'}</strong>{' '}
-          {latest
-            ? `That’s for the month after ${longDate(dates[day])}. Usually it’s ${percent(usual[day])}, and the model warns at ${percent(limit)}.`
-            : `That was for the month after ${longDate(dates[day])}, when ${percent(usual[day])} was usual. ${outcome(worst[day], fall_size)}`}
-        </p>
+        <div className="lead in-words">
+          <p data-longest={`${inWords(0.24, 0.18, limit, false)} ${about}`}>
+            {inWords(risk[day], usual[day], limit, latest)} {latest && about}
+          </p>
+          <p data-longest={LONGEST}>
+            <strong>
+              {risk[day] < limit ? 'No warning' : 'Warning'} {latest ? 'as of' : 'on'}{' '}
+              {longDate(dates[day])}.
+            </strong>{' '}
+            {latest ? (
+              <>
+                It warns at {percent(limit)}. <Finding symbol={forecast.symbol} verdicts={verdicts} />
+              </>
+            ) : (
+              outcome(worst[day], fall_size)
+            )}
+          </p>
+        </div>
         {forecast.stale && (
           <p className="notice" role="status">
             Yahoo Finance didn’t return new prices, so these are saved prices.
@@ -184,7 +334,7 @@ function Machine({ forecast, markets, loading, theme, onOpen }: MachineProps) {
             ))}
           </fieldset>
           <p className="legend">
-            <span className="key solid">No warning</span>
+            <span className="key solid">Price</span>
             <span className="key hollow">Warning</span>
           </p>
           {picked !== null && (
@@ -197,18 +347,18 @@ function Machine({ forecast, markets, loading, theme, onOpen }: MachineProps) {
         <Tape
           forecast={forecast}
           limit={limit}
-          onLimit={setLimit}
+          onLimit={onLimit}
           highestLimit={highestLimit}
           range={range}
           day={day}
           picked={picked !== null}
           onPreview={setPreview}
-          onPick={(next) => setPicked(next === last ? null : next)}
+          onPick={pick}
           theme={theme}
         />
       </section>
 
-      <Reasons forecast={forecast} day={day} limit={limit} />
+      <Reasons forecast={forecast} day={day} limit={limit} onPick={pick} />
 
       {/* The key means one market's results never appear under another's name. */}
       <Record
@@ -218,19 +368,24 @@ function Machine({ forecast, markets, loading, theme, onOpen }: MachineProps) {
         limit={limit}
         highestLimit={highestLimit}
         cost={cost}
-        onLimit={setLimit}
-        onCost={setCost}
+        onLimit={onLimit}
+        onCost={onCost}
       />
 
-      <Paper key={`paper ${forecast.symbol}`} symbol={forecast.symbol} market={market} />
+      <Paper
+        key={`paper ${forecast.symbol}`}
+        symbol={forecast.symbol}
+        market={market}
+      />
 
       {markets.length > 0 && (
         <Markets
           markets={markets}
+          glances={glances}
+          verdicts={verdicts}
           current={forecast.symbol}
-          limit={settledLimit}
           theme={theme}
-          onOpen={onOpen}
+          onOpen={onOpenFromList}
         />
       )}
 
@@ -252,8 +407,45 @@ function Machine({ forecast, markets, loading, theme, onOpen }: MachineProps) {
           </p>
         </div>
       </footer>
+      <Tabs markets={markets.length > 0} />
     </main>
   )
+}
+
+/**
+ * When the market changes, the sheet being read stays where it is on the
+ * screen, even if the sheets above it get taller or shorter.
+ */
+function useStayingInPlace(symbol: string | undefined) {
+  const reading = useRef<{ id: string; top: number }>(undefined)
+  useLayoutEffect(() => {
+    const { id, top } = reading.current ?? {}
+    reading.current = undefined
+    const sheet = id && document.getElementById(id)
+    if (sheet) scrollBy({ top: sheet.getBoundingClientRect().top - top!, behavior: 'instant' })
+  }, [symbol])
+  return useCallback(() => {
+    const sheets = [...document.querySelectorAll('.sheet[id]')]
+    const sheet = sheets.findLast((s) => s.getBoundingClientRect().top < innerHeight / 2)
+    reading.current =
+      scrollY && sheet ? { id: sheet.id, top: sheet.getBoundingClientRect().top } : undefined
+  }, [])
+}
+
+/** The part of a forecast that the lists of markets show. */
+const glanceAt = ({ symbol, name, fall_size, dates, close, risk }: Forecast): Glance => ({
+  symbol,
+  name,
+  fall_size,
+  date: dates.at(-1)!,
+  close: close.slice(-GLANCE),
+  risk: risk.slice(-GLANCE),
+})
+
+/** The two percentages as a number of days, which is easier to picture. */
+function inWords(risk: number, usual: number, limit: number, latest: boolean) {
+  const [expects, is] = latest ? ['expects', 'it’s'] : ['expected', 'it was']
+  return `Its computer model ${expects} such a fall after about ${outOf100(risk, limit)} of 100 days like this. Usually ${is} ${outOf100(usual)}.`
 }
 
 function outcome(worst: number | null, fall: number) {

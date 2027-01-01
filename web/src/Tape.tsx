@@ -148,7 +148,10 @@ export function Tape(props: Props) {
           ))}
         </ol>
 
-        <p className="risk-title">Chance of a {percent(forecast.fall_size)} fall within a month</p>
+        <p className="risk-title">
+          Chance of a {percent(forecast.fall_size)} fall within a month. Drag the line to choose
+          when it warns.
+        </p>
         <div className="risk" ref={riskBox}>
           <canvas ref={riskCanvas} />
           {looking && <i className="cursor" style={{ left: x }} />}
