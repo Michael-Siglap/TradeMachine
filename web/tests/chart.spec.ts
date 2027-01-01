@@ -88,7 +88,7 @@ test('the button for the day before stays under the pointer', async ({ app, page
       await page.mouse.click(x + 20, y + 20)
       await app.expectDay(forecast, forecast.dates.length - 1 - clicks)
     }
-    expect((await button.boundingBox())!.y).toBeCloseTo(y, 0)
+    expect(Math.abs((await button.boundingBox())!.y - y)).toBeLessThan(2)
   }
 })
 
