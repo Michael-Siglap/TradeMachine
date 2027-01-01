@@ -16,6 +16,7 @@ from datetime import datetime, timedelta, timezone
 from io import StringIO
 from pathlib import Path
 
+import numpy as np
 import pandas as pd
 
 from src.backtest import DEFAULT_COST, DEFAULT_LIMIT, Backtest, follow
@@ -125,15 +126,19 @@ def follow_calls(close: pd.Series, calls: pd.DataFrame) -> Account | None:
     """
     if calls.empty:
         return None
-    started = calls["trade_after"].iloc[0]
+    started = calls["trade_after"].min()
     before = close.index[close.index <= started]
     if before.empty:
         return None
     close = close[before[-1] :]
-    # After a day without a call, the one before it still stands.
-    own = calls.drop_duplicates("trade_after", keep="last")
-    own = own.set_index("trade_after")["own"].astype(float)
-    wanted = own.reindex(close.index, method="ffill").fillna(0) > 0
+    # Each call counts from the last close known when it was saved, until the
+    # next call replaces it. That close is an earlier day if the call was saved
+    # on a weekend or a holiday.
+    known = close.index.searchsorted(calls["trade_after"], side="right") - 1
+    own = np.zeros(len(close), dtype=bool)
+    for position, call in zip(known, calls["own"], strict=True):
+        own[position:] = call
+    wanted = pd.Series(own, close.index)
 
     # The latest day is left out, since its call may be about to be saved.
     past = close.index[:-1]

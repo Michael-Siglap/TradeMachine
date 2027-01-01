@@ -130,6 +130,34 @@ def test_a_call_saved_after_an_unpublished_close_waits_for_the_next_one():
     assert account.result.model.iloc[-1] == pytest.approx(bought_at_200)
 
 
+@pytest.mark.parametrize("saved_on", ["2024-01-05", "2024-01-06", "2024-01-07"])
+def test_a_call_saved_on_a_weekend_is_traded_on_monday(saved_on):
+    # Thursday and Friday, then Monday to Wednesday.
+    close = pd.Series([100.0, 100, 110, 121, 121], days(8)[3:])
+    calls = close.index[:2]
+    save_calls([False, True], calls, trade_after=[calls[0], pd.Timestamp(saved_on)])
+    account = paper.follow_calls(close, paper.read_calls("TEST"))
+    bought_at_110 = STARTING_MONEY * (1 - DEFAULT_COST) * 121 / 110
+    assert account.result.model.iloc[-1] == pytest.approx(bought_at_110)
+
+
+def test_a_first_call_saved_on_a_weekend_buys_when_holding_does():
+    close = pd.Series([100.0, 110, 121], days(7)[4:])  # Friday to Tuesday.
+    save_calls([True], close.index[:1], trade_after=[pd.Timestamp("2024-01-06")])
+    result = paper.follow_calls(close, paper.read_calls("TEST")).result
+    assert result.model.tolist() == result.holding.tolist()
+    assert result.model.iloc[-1] > STARTING_MONEY
+
+
+def test_a_newer_call_wins_even_if_it_can_be_traded_sooner():
+    # The first call was saved without market hours, so it waits for day 3.
+    # The second was saved later, but with market hours, so day 2 is enough.
+    close = pd.Series([100.0, 100, 100, 100, 200], days(5))
+    save_calls([True, False], close.index[:2], trade_after=close.index[[2, 1]])
+    account = paper.follow_calls(close, paper.read_calls("TEST"))
+    assert account.result.model.tolist() == [STARTING_MONEY] * 4
+
+
 def test_an_account_opens_on_the_last_close_known_at_its_first_call():
     close = pd.Series([100.0, 200, 200, 300], days(4))
     save_calls([True], close.index[:1], trade_after=close.index[1:2])
