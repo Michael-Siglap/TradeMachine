@@ -23,7 +23,7 @@ export function Money({ forecast, backtest, market, cost, busy, onCost }: Props)
 
   return (
     <section className="sheet money">
-      <h2>{verdict(backtest)}</h2>
+      <h2>{verdict(backtest, forecast)}</h2>
       <p className="lead">
         Since {longDate(forecast.dates[0])}, $10,000 that moved to cash on every warning would have
         become {money(model.final)}, with a worst drop of {share(-model.worst_drop)}. Always
@@ -156,9 +156,11 @@ export function Money({ forecast, backtest, market, cost, busy, onCost }: Props)
  * Judged against the same share, since owning less is no skill in itself. It
  * only paid off, or cost money, if just holding says so too.
  */
-function verdict({ summary, share }: Backtest) {
-  if (share === 0) return 'At this level it never leaves cash.'
-  if (share === 1) return 'At this level it never moves to cash.'
+function verdict({ summary, share, warnings }: Backtest, { risk }: Forecast) {
+  if (risk.every((value) => value >= warnings.limit)) return 'At this level it never leaves cash.'
+  if (risk.every((value) => value < warnings.limit)) return 'At this level it never moves to cash.'
+  // The last two days' calls haven't made or lost anything yet.
+  if (share === 0 || share === 1) return 'At this level its first move is too recent to judge.'
   const { model, same_share, holding } = summary
   const ahead = model.final / same_share.final - 1
   const beatHolding = model.final > holding.final

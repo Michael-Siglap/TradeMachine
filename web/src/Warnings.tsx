@@ -24,11 +24,15 @@ export function Warnings({ forecast, found, limit, highestLimit, onLimit }: Prop
           {luck && compare(after, otherwise) !== 0 && (
             <p>
               That could still be luck. Warnings come in stretches, and there{' '}
-              {stretches === 1 ? 'has been only one' : `have been ${stretches}`}.
+              {stretches === 1 ? 'was only one' : `were ${stretches}`}.
             </p>
           )}
           {caught !== null && caught < 0.5 && (
-            <p>Most days with a fall ahead had no warning. Only {share(caught)} did.</p>
+            <p>
+              {caught === 0
+                ? 'No day with a fall ahead had a warning.'
+                : `Most days with a fall ahead had no warning. Only ${share(caught)} did.`}
+            </p>
           )}
         </div>
       )}
@@ -87,7 +91,9 @@ function evidence(found: Found, forecast: Forecast) {
   const { warned, after, otherwise } = found
   const level = percent(found.limit)
   if (after !== null && otherwise !== null) {
-    return `It has warned on ${share(warned)} of days since ${since}. Within a month, a ${fall} fall followed ${share(after)} of those, and ${share(otherwise)} of the other days.`
+    // Later days are left out, since their month isn't over yet.
+    const until = longDate(forecast.dates[forecast.worst.findLastIndex((worst) => worst !== null)])
+    return `From ${since} to ${until}, it warned on ${share(warned)} of days. Within a month, a ${fall} fall followed ${share(after)} of those, and ${share(otherwise)} of the other days.`
   }
   if (changedLately(found, forecast)) {
     return `The risk was never ${after === null ? `${level} or more` : `below ${level}`} until the past month, so it isn’t known yet what follows.`

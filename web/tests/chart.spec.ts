@@ -85,10 +85,52 @@ test('the theme button repaints the chart and is remembered', async ({ app, page
   await expect(page.getByRole('button', { name: 'Use light colours' })).toBeVisible()
 })
 
+const WIDTHS = [320, 360, 600, 780, 900, 1100, 1281, 1600]
+
 test('nothing runs off the side at any width', async ({ app, page }) => {
   await app.open()
-  for (const width of [360, 600, 780, 900, 1100, 1281, 1600]) {
+  for (const width of WIDTHS) {
     await page.setViewportSize({ width, height: 900 })
     await expect.poll(() => app.overflow(), { message: `${width} wide` }).toBeLessThanOrEqual(0)
+  }
+})
+
+test('the longest figures fit at any width', async ({ app, page }) => {
+  const forecast = await app.forecast('^GSPC')
+  const answer = await app.backtest('^GSPC', '')
+  const last = forecast.risk.length - 1
+  await page.route('**/backtest?*', (route) =>
+    route.fulfill({ json: { ...answer, share: 0.9995 } }),
+  )
+  // Just under a level of 36%, a bar that fills the scale, and a high start.
+  for (const [risk, starting] of [[0.3587, 0.17], [0.9987, 0.17], [0.05, 0.98]]) {
+    forecast.risk[last] = risk
+    forecast.starting[last] = starting
+    forecast.signals.forEach((signal, i) => (signal.pushes[last] = i ? 0 : risk - starting))
+    await page.route('**/forecast', (route) => route.fulfill({ json: forecast }))
+    await app.open()
+    await page.getByLabel('Warn when the risk reaches').fill('36')
+    await expect(app.results).toContainText('Always keeping 99.95% of it')
+    for (const width of WIDTHS) {
+      await page.setViewportSize({ width, height: 900 })
+      await expect
+        .poll(() => app.overflow(), { message: `${risk} at ${width} wide` })
+        .toBeLessThanOrEqual(0)
+    }
+  }
+})
+
+test('a long name stays beside the word before it', async ({ app, page }) => {
+  await app.open('LONG')
+  for (const width of [800, 1100, 1440, 1900]) {
+    await page.setViewportSize({ width, height: 900 })
+    const [before, name] = await Promise.all([
+      app.headline.locator('h1 span').last().evaluate((span) => {
+        const { top, bottom } = [...span.getClientRects()].at(-1)!
+        return (top + bottom) / 2
+      }),
+      app.picker.evaluate((button) => button.getBoundingClientRect().top),
+    ])
+    expect(before, `${width} wide`).toBeGreaterThan(name)
   }
 })

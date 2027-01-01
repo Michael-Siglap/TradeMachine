@@ -122,9 +122,11 @@ function Machine({ forecast, markets, loading, theme, onOpen }: MachineProps) {
 
   // A new market keeps the limit and cost, but its days are different ones.
   const [symbol, setSymbol] = useState(forecast.symbol)
+  const [keptLimit, setKeptLimit] = useState(limit)
   const switched = symbol !== forecast.symbol
   if (switched) {
     setSymbol(forecast.symbol)
+    setKeptLimit(limit)
     setPicked(null)
     setPreview(null)
   }
@@ -134,7 +136,8 @@ function Machine({ forecast, markets, loading, theme, onOpen }: MachineProps) {
   const last = dates.length - 1
   const day = switched ? last : (preview ?? picked ?? last)
   const latest = day === last
-  const highestLimit = Math.max(0.6, Math.ceil(Math.max(...risk) * 20) / 20)
+  // The limit kept from another market may be above this one's own range.
+  const highestLimit = Math.max(0.6, keptLimit, Math.ceil(Math.max(...risk) * 20) / 20)
   const market = forecast.kind === 'INDEX' ? `the ${forecast.name}` : forecast.name
 
   return (
@@ -157,7 +160,7 @@ function Machine({ forecast, markets, loading, theme, onOpen }: MachineProps) {
         </p>
         {forecast.stale && (
           <p className="notice" role="status">
-            Yahoo Finance didn’t respond, so these are saved prices.
+            Yahoo Finance didn’t return new prices, so these are saved prices.
           </p>
         )}
 

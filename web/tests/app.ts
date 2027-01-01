@@ -29,7 +29,8 @@ export class App {
 
   async open(symbol = '^GSPC') {
     await this.page.goto(`/?market=${encodeURIComponent(symbol)}`)
-    await expect(this.day).toBeVisible()
+    // The first visit trains the model, which is slow while other tests run.
+    await expect(this.day).toBeVisible({ timeout: 15_000 })
     await expect(this.results).toBeVisible()
   }
 

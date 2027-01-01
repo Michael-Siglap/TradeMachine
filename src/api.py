@@ -24,7 +24,7 @@ from src.backtest import (
     score_risk,
     summarize,
 )
-from src.cash import BILLS, interest_for
+from src.cash import BILLS, earns_interest, interest_for, load_rates
 from src.data import (
     CACHE_LIFETIME,
     MARKETS,
@@ -99,12 +99,20 @@ def _working_on(symbol: str) -> Iterator[_Loaded]:
     The page asks for several results at once. pandas prepares an index the
     first time it is searched, and a second thread searching the same one before
     that is finished gets an error or a wrong answer.
+
+    The interest rates are fetched before that, so that while Yahoo is slow to
+    send them, the market's forecast doesn't have to wait.
     """
-    with _locks[normalize_symbol(symbol)]:
+    symbol = normalize_symbol(symbol)
+    if earns_interest(_market(symbol)):
+        load_rates(_market)
+    with _locks[symbol]:
         yield _load(symbol)
 
 
 def _interest(market: Market) -> pd.Series | None:
+    if not earns_interest(market):
+        return None
     with _locks[BILLS]:  # Every market in dollars shares these rates.
         return interest_for(market, _market)
 

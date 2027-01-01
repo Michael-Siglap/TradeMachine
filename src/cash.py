@@ -24,16 +24,24 @@ def interest_for(
 
     None if the market isn't priced in dollars.
     """
-    if market.currency not in DOLLARS:
+    if not earns_interest(market):
         return None
+    bills = load_rates(load)
+    return daily_interest(bills.prices["Close"], market.prices.index)
+
+
+def earns_interest(market: Market) -> bool:
+    return market.currency in DOLLARS
+
+
+def load_rates(load: Callable[[str], Market] = load_market) -> Market:
     try:
-        bills = load(BILLS)
+        return load(BILLS)
     except MarketError as error:
         raise YahooUnavailableError(
             "Yahoo Finance didn't return the US Treasury bill rate, which money "
             "in cash earns here. Try again in a minute."
         ) from error
-    return daily_interest(bills.prices["Close"], market.prices.index)
 
 
 def daily_interest(percent_a_year: pd.Series, days: pd.DatetimeIndex) -> pd.Series:

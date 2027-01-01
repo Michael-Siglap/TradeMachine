@@ -46,8 +46,14 @@ def test_other_signals_can_be_tried(close):
 def test_pushes_add_up_to_the_risk(close):
     forecast = walk_forward(close)
     total = forecast.starting + forecast.pushes.sum(axis=1)
-    np.testing.assert_allclose(total, forecast.risk, atol=1e-12)
+    np.testing.assert_allclose(total, forecast.risk, rtol=0, atol=0.000051)
     assert forecast.risk.between(0, 1).all()
+
+
+def test_the_risk_is_the_same_number_when_it_is_shown_as_when_it_is_used(close):
+    # A day at 29.998% would otherwise be shown as 30%, yet not be a warning.
+    risk = walk_forward(close).risk
+    pd.testing.assert_series_equal(risk, risk.round(4), check_exact=True)
 
 
 def test_worst_drop_looks_only_at_the_following_month():

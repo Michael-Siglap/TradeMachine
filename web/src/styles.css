@@ -205,6 +205,10 @@ a {
   white-space: pre;
 }
 
+.headline .picker {
+  max-width: calc(100% - 1.75em); /* A long name wraps, and stays beside "in". */
+}
+
 .waiting {
   gap: 1rem;
 
@@ -627,18 +631,20 @@ a {
 .steps {
   --names: 17.5rem;
   --values: 7.5rem;
+  --room: 2rem; /* For the label of a bar that fills the scale. */
   position: relative;
   font-variant-numeric: tabular-nums;
 }
 
 .step-axis {
   position: absolute;
-  inset: 0 0 auto calc(var(--names) + var(--values));
+  inset: 0 var(--room) auto calc(var(--names) + var(--values));
 }
 
 .step-limit {
   position: relative;
   height: 1.5rem;
+  margin-right: var(--room);
   margin-left: calc(var(--names) + var(--values));
   font-size: 0.9375rem;
   font-weight: 650;
@@ -696,6 +702,7 @@ a {
 
 .step-track {
   position: relative;
+  margin-right: var(--room);
   height: 1.375rem;
 
   i,
@@ -1209,6 +1216,18 @@ summary {
       content: '\a';
       white-space: pre;
     }
+  }
+
+  .headline .picker {
+    max-width: 100%;
+  }
+
+  .compare :is(th, td) + :is(th, td) {
+    padding-left: 0.625rem;
+  }
+
+  .compare tbody td {
+    font-size: 1.0625rem;
   }
 
   .call {

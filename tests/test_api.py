@@ -161,6 +161,35 @@ def test_results_for_one_market_are_worked_out_in_turn(client, clashes):
     assert found == []
 
 
+def test_only_what_needs_the_interest_rate_waits_for_it(client, monkeypatch):
+    for symbol in ("TEST", "YEN"):
+        client.get(f"/api/markets/{symbol}/forecast")
+    load, asked, answer = api.load_market, threading.Event(), threading.Event()
+
+    def slow(symbol):
+        if symbol == BILLS:
+            asked.set()
+            assert answer.wait(20)
+        return load(symbol)
+
+    monkeypatch.setattr(api, "load_market", slow)
+    with ThreadPoolExecutor(5) as pool:
+
+        def ask(path):
+            return pool.submit(client.get, f"/api/markets/{path}")
+
+        waiting = ask("TEST/backtest")
+        try:
+            assert asked.wait(10)
+            others = ("TEST/forecast", "TEST/glance", "YEN/backtest", "YEN/paper")
+            for other in [ask(path) for path in others]:
+                assert other.result(timeout=10).status_code == 200
+            assert not waiting.done()
+        finally:
+            answer.set()
+        assert waiting.result(timeout=10).status_code == 200
+
+
 def test_markets_take_turns_with_the_interest_rate(client, clashes):
     found, watch = clashes
     for symbol in ("ONE", "TWO", "THREE"):

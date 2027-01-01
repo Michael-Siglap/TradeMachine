@@ -26,7 +26,7 @@ def main() -> int:
             failed = True
             continue
         if market.stale:
-            print(f"{market.name}: Yahoo didn't respond; kept the saved copy.")
+            print(f"{market.name}: Yahoo didn't return new prices; kept the saved copy.")
             failed = True
             continue
         days = market.prices.index
