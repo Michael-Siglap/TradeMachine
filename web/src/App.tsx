@@ -121,14 +121,17 @@ function Machine({ forecast, markets, loading, theme, onOpen }: MachineProps) {
 
   // A new market keeps the limit and cost, but its days are different ones.
   const [symbol, setSymbol] = useState(forecast.symbol)
-  if (symbol !== forecast.symbol) {
+  const switched = symbol !== forecast.symbol
+  if (switched) {
     setSymbol(forecast.symbol)
     setPicked(null)
     setPreview(null)
   }
 
+  // React finishes this render before the reset above applies, and the old day
+  // may not exist in a shorter history.
   const last = dates.length - 1
-  const day = preview ?? picked ?? last
+  const day = switched ? last : (preview ?? picked ?? last)
   const latest = day === last
   const highestLimit = Math.max(0.6, Math.ceil(Math.max(...risk) * 20) / 20)
   const market = forecast.kind === 'INDEX' ? `the ${forecast.name}` : forecast.name
