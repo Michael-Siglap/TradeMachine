@@ -19,7 +19,7 @@ import { Finding, Markets, useVerdicts, type Verdicts } from './Markets'
 import { Paper } from './Paper'
 import { Reasons } from './Reasons'
 import { Record } from './Record'
-import { Tabs } from './Tabs'
+import { goOn, Tabs } from './Tabs'
 import { RANGES, Tape, type Range } from './Tape'
 import { useTheme } from './useTheme'
 
@@ -35,9 +35,8 @@ export function App() {
   const [markets, setMarkets] = useState<MarketName[]>([])
   const [forecast, setForecast] = useState<Forecast>()
   const [problem, setProblem] = useState<string>()
-  const [loading, setLoading] = useState(true)
-  const [opening, setOpening] = useState<string>() // Chosen from a list, and on its way.
-  const [refused, setRefused] = useState<string>() // Why that didn't work.
+  const [opening, setOpening] = useState<string>() // The market that is on its way.
+  const [refused, setRefused] = useState<{ symbol: string; why: string }>()
   const [round, setRound] = useState(0)
   const [chosenLimit, setLimit] = useState<number>()
   const [chosenCost, setCost] = useState<number>()
@@ -53,18 +52,20 @@ export function App() {
   )
 
   // They come after the glances in the queue, so the board fills up first.
-  const verdicts = useVerdicts(forecast ? markets : NONE, limit, cost)
+  const verdicts = useVerdicts(forecast ? markets : NONE, limit, cost, round)
 
-  // A newer forecast means the glances are from before the latest close.
-  const lastGlances = useRef(others.answers)
+  // Ask about every market again once one that failed opens after all, or when
+  // a newer forecast shows that the answers are from before the latest close.
+  const known = useRef({ glances: others.answers, verdicts: verdicts.answers })
   useEffect(() => {
-    lastGlances.current = others.answers
+    known.current = { glances: others.answers, verdicts: verdicts.answers }
   })
   useEffect(() => {
-    const glance = forecast && lastGlances.current[forecast.symbol]
-    if (glance && (glance === 'failed' || glance.date < forecast.dates.at(-1)!)) {
-      setRound((round) => round + 1)
-    }
+    if (!forecast) return
+    const glance = known.current.glances[forecast.symbol]
+    const verdict = known.current.verdicts[forecast.symbol]
+    const old = glance && glance !== 'failed' && glance.date < forecast.dates.at(-1)!
+    if (old || glance === 'failed' || verdict === 'failed') setRound((round) => round + 1)
   }, [forecast])
 
   // What to have ready when the market changes, without a new openMarket.
@@ -72,12 +73,13 @@ export function App() {
   useEffect(() => {
     now.current = { limit, cost, open: forecast !== undefined }
   })
-  const keepInPlace = useStayingInPlace(forecast?.symbol)
+  const keepInPlace = useStayingInPlace(forecast)
 
   /** Show a market. Returns what went wrong, if anything did. */
   const openMarket = useCallback(async (symbol: string) => {
     const request = ++latestRequest.current
-    setLoading(true)
+    setOpening(symbol)
+    setRefused(undefined)
     try {
       const next = await getJson<Forecast>(marketPath(symbol, 'forecast'))
       if (now.current.open) {
@@ -89,7 +91,6 @@ export function App() {
       keepInPlace()
       setForecast(next)
       setProblem(undefined)
-      setRefused(undefined)
       if (next.symbol !== marketInAddress()) {
         history.pushState(null, '', `?market=${encodeURIComponent(next.symbol)}`)
       }
@@ -97,32 +98,39 @@ export function App() {
       if (request !== latestRequest.current) return
       return (error as Error).message
     } finally {
-      if (request === latestRequest.current) setLoading(false)
+      if (request === latestRequest.current) setOpening(undefined)
     }
   }, [keepInPlace])
 
-  const openFromAddress = useCallback(async () => {
-    getJson<MarketName[]>('/api/markets').then(
-      (list) => setMarkets((known) => (known.length ? known : list)),
-      () => {}, // Trying again asks for it again too.
-    )
-    setProblem(await openMarket(marketInAddress()))
-  }, [openMarket])
-
-  /** The same from a list of markets, where there is no room to say how it went. */
-  const openFromList = useCallback(
+  /** The same, and the page itself says what went wrong. */
+  const openOrExplain = useCallback(
     async (symbol: string) => {
-      setRefused(undefined)
-      setOpening(symbol)
-      const wentWrong = await openMarket(symbol)
-      if (wentWrong) setRefused(wentWrong)
-      setOpening((now) => (now === symbol ? undefined : now))
+      const why = await openMarket(symbol)
+      if (!why) return
+      if (now.current.open) setRefused({ symbol, why })
+      else setProblem(why)
     },
     [openMarket],
   )
 
+  const openFromAddress = useCallback(() => {
+    getJson<MarketName[]>('/api/markets').then(
+      (list) => setMarkets((known) => (known.length ? known : list)),
+      () => {}, // Trying again asks for it again too.
+    )
+    void openOrExplain(marketInAddress())
+  }, [openOrExplain])
+
+  const closeRefused = () => {
+    // The button that had the focus goes away, so hand it to that market's own.
+    const place = markets.findIndex(({ symbol }) => symbol === refused?.symbol)
+    const buttons = document.querySelectorAll<HTMLElement>('.board button')
+    buttons[Math.max(0, place)]?.focus({ preventScroll: true })
+    setRefused(undefined)
+  }
+
   useEffect(() => {
-    void openFromAddress()
+    openFromAddress()
     addEventListener('popstate', openFromAddress)
     return () => removeEventListener('popstate', openFromAddress)
   }, [openFromAddress])
@@ -142,7 +150,7 @@ export function App() {
           current={forecast?.symbol}
           opening={opening}
           limit={limit}
-          onOpen={openFromList}
+          onOpen={openOrExplain}
         />
         <button
           className="theme"
@@ -156,8 +164,8 @@ export function App() {
         </button>
         {refused && (
           <p className="refused" role="alert">
-            {refused}{' '}
-            <button className="plain" onClick={() => setRefused(undefined)}>
+            {refused.why}{' '}
+            <button className="plain" onClick={closeRefused}>
               Close
             </button>
           </p>
@@ -169,12 +177,12 @@ export function App() {
           markets={markets}
           glances={glances}
           verdicts={verdicts}
-          loading={loading}
+          loading={opening !== undefined}
           limit={limit}
           cost={cost}
           theme={theme}
           onOpen={openMarket}
-          onOpenFromList={openFromList}
+          onOpenFromList={openOrExplain}
           onLimit={setLimit}
           onCost={setCost}
         />
@@ -211,9 +219,9 @@ const ABOUT: { [symbol: string]: string } = {
   '^N225': 'The Nikkei 225 is 225 large Japanese companies.',
 }
 
-/** Keeps room for the longest case, so the chart below holds still. */
+/** Keeps room for the longest case, so the chart below holds still. A button doesn't wrap. */
 const LONGEST =
-  'No warning as of September 30, 2026. It warns at 30%. Its warnings look like more than luck in 8 of 8 markets, including this one.'
+  'No warning as of September 30, 2026. It warns at 30%. Its warnings look like more than luck in 8\u00a0of\u00a08\u00a0markets. This isn’t one of them.'
 
 /** What this is. It comes first, even while there is nothing else to show. */
 function Intro() {
@@ -266,6 +274,7 @@ function Machine(props: MachineProps) {
   const latest = day === last
   // The limit kept from another market may be above this one's own range.
   const highestLimit = Math.max(0.6, keptLimit, Math.ceil(Math.max(...risk) * 20) / 20)
+  const upTo = `${forecast.symbol} ${dates[last]}`
   const market = forecast.kind === 'INDEX' ? `the ${forecast.name}` : forecast.name
   const about = ABOUT[forecast.symbol] ?? ''
   const pick = (next: number) => {
@@ -360,9 +369,9 @@ function Machine(props: MachineProps) {
 
       <Reasons forecast={forecast} day={day} limit={limit} onPick={pick} />
 
-      {/* The key means one market's results never appear under another's name. */}
+      {/* The keys mean these never show results of another market, or from before the latest close. */}
       <Record
-        key={forecast.symbol}
+        key={upTo}
         forecast={forecast}
         market={market}
         limit={limit}
@@ -373,7 +382,7 @@ function Machine(props: MachineProps) {
       />
 
       <Paper
-        key={`paper ${forecast.symbol}`}
+        key={`paper ${upTo}`}
         symbol={forecast.symbol}
         market={market}
       />
@@ -414,21 +423,29 @@ function Machine(props: MachineProps) {
 
 /**
  * When the market changes, the sheet being read stays where it is on the
- * screen, even if the sheets above it get taller or shorter.
+ * screen, even if the sheets above it get taller or shorter. Some sheets are
+ * replaced by new ones, so the focus has to be put back as well.
  */
-function useStayingInPlace(symbol: string | undefined) {
-  const reading = useRef<{ id: string; top: number }>(undefined)
+function useStayingInPlace(forecast: Forecast | undefined) {
+  const before = useRef<{ reading?: string; top: number; focused?: string }>(undefined)
   useLayoutEffect(() => {
-    const { id, top } = reading.current ?? {}
-    reading.current = undefined
-    const sheet = id && document.getElementById(id)
+    const { reading, top, focused } = before.current ?? {}
+    before.current = undefined
+    if (focused && document.activeElement === document.body) {
+      document.getElementById(focused)?.focus({ preventScroll: true })
+    }
+    if (goOn()) return // Not both, or the browser would stop half way.
+    const sheet = reading && document.getElementById(reading)
     if (sheet) scrollBy({ top: sheet.getBoundingClientRect().top - top!, behavior: 'instant' })
-  }, [symbol])
+  }, [forecast])
   return useCallback(() => {
     const sheets = [...document.querySelectorAll('.sheet[id]')]
     const sheet = sheets.findLast((s) => s.getBoundingClientRect().top < innerHeight / 2)
-    reading.current =
-      scrollY && sheet ? { id: sheet.id, top: sheet.getBoundingClientRect().top } : undefined
+    before.current = {
+      reading: scrollY ? sheet?.id : undefined,
+      top: sheet?.getBoundingClientRect().top ?? 0,
+      focused: document.activeElement?.closest('.sheet[id]')?.id,
+    }
   }, [])
 }
 

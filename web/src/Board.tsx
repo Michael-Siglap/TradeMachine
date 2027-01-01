@@ -9,7 +9,7 @@ interface Props {
   markets: MarketName[]
   glances: Glances
   current?: string
-  /** The one that was chosen, until it is there. */
+  /** The one that is on its way. It may not be in the list. */
   opening?: string
   limit: number
   onOpen: (symbol: string) => void
@@ -32,6 +32,8 @@ export const Board = memo(function Board(props: Props) {
     return glance && glance !== 'failed' ? [glance.risk.at(-1)!] : []
   })
   const top = Math.max(0.5, limit, ...risks) * 1.1
+
+  const awaited = markets.find(({ symbol }) => symbol === opening)
 
   return (
     <nav className="board" aria-label="Markets">
@@ -64,7 +66,7 @@ export const Board = memo(function Board(props: Props) {
         })}
       </ul>
       <p className="unseen" role="status">
-        {opening && `Opening ${markets.find(({ symbol }) => symbol === opening)?.name}`}
+        {awaited && `Opening ${awaited.name}`}
       </p>
     </nav>
   )

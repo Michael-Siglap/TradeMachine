@@ -1,4 +1,11 @@
-import { useEffect, useRef, type KeyboardEvent, type PointerEvent, type RefObject } from 'react'
+import {
+  useEffect,
+  useRef,
+  type CSSProperties,
+  type KeyboardEvent,
+  type PointerEvent,
+  type RefObject,
+} from 'react'
 
 import type { Forecast } from './api'
 import { percent, price, riskNear, shortDate } from './format'
@@ -134,7 +141,10 @@ export function Tape(props: Props) {
           )}
           <i className="dot" style={{ left: x, top: priceY }} />
           {looking && (
-            <p className={x > width / 2 ? 'flag before' : 'flag'} style={{ left: x }}>
+            <p
+              className={x > width / 2 ? 'flag before' : 'flag'}
+              style={{ left: x, '--room': `${x}px` } as CSSProperties}
+            >
               <strong>{price(close[shown])}</strong> {shortDate(dates[shown])}
             </p>
           )}

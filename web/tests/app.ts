@@ -5,6 +5,13 @@ import { longDate } from '../src/format'
 
 export { expect }
 
+/** Something that waits until it is let go. */
+export function hold() {
+  let release = () => {}
+  const held = new Promise<void>((resolve) => (release = resolve))
+  return { held, release }
+}
+
 /** The page, and the things people do on it. */
 export class App {
   readonly headline: Locator
@@ -15,6 +22,8 @@ export class App {
   readonly chart: Locator
   readonly warnings: Locator
   readonly results: Locator
+  readonly board: Locator
+  readonly tabs: Locator
 
   constructor(readonly page: Page) {
     this.headline = page.locator('.headline')
@@ -25,6 +34,8 @@ export class App {
     this.chart = page.locator('.mountain')
     this.warnings = page.locator('.warnings')
     this.results = page.locator('.money .lead')
+    this.board = page.getByRole('navigation', { name: 'Markets' })
+    this.tabs = page.getByRole('navigation', { name: 'On this page' })
   }
 
   async open(symbol = '^GSPC') {
@@ -85,6 +96,18 @@ export class App {
   async expectLatest(forecast: Forecast) {
     await expect(this.lead).toContainText('arning as of')
     await this.expectDay(forecast, forecast.dates.length - 1)
+  }
+
+  /** A tab has done its work once its sheet is at the top and stays there. */
+  async expectSheet(id: string, tab: string) {
+    const top = () =>
+      this.page.locator(`#${id}`).evaluate((sheet) => Math.round(sheet.getBoundingClientRect().top))
+    let before = NaN
+    const still = async () => before === (before = await top())
+    await expect.poll(still, { intervals: [300] }).toBe(true)
+    await expect.poll(top).toBeLessThan(100)
+    expect(await top()).toBeGreaterThanOrEqual(0)
+    await expect(this.tabs.locator('[aria-current]')).toHaveText(tab)
   }
 
   /** How far the page runs off the side of the screen. */

@@ -19,13 +19,14 @@ interface Props {
 export type Verdicts = ReturnType<typeof useVerdicts>
 
 /** What this level and cost would have done in every market, once they stay put. */
-export function useVerdicts(markets: MarketName[], limit: number, cost: number) {
-  const asked = { limit: useSettled(limit), cost: useSettled(cost) }
+export function useVerdicts(markets: MarketName[], limit: number, cost: number, round: number) {
+  const started = markets.length > 0
+  const asked = { limit: useSettled(limit, started), cost: useSettled(cost, started) }
   const pathOf = useCallback(
     (symbol: string) => marketPath(symbol, `verdict?limit=${asked.limit}&cost=${asked.cost}`),
     [asked.limit, asked.cost],
   )
-  const { answers, complete, current } = useEveryMarket<Verdict>(markets, pathOf)
+  const { answers, complete, current } = useEveryMarket<Verdict>(markets, pathOf, round)
   const settled = current && asked.limit === limit && asked.cost === cost
   return useMemo(() => {
     const known = markets.flatMap(({ symbol }) => {
@@ -87,7 +88,7 @@ export const Markets = memo(function Markets(props: Props) {
                       aria-current={symbol === current || undefined}
                       onClick={() => {
                         onOpen(symbol)
-                        scrollTo({ top: 0 })
+                        goTo('today', 'instant')
                       }}
                     >
                       <Silhouette
@@ -133,8 +134,8 @@ export const Markets = memo(function Markets(props: Props) {
           The small charts show the latest {GLANCE} trading days, hollow where it warned.{' '}
         </span>
         <span className="wide">
-          “Acting on it” compares moving to cash on every warning with always owning the same
-          share. Below zero means it did worse.
+          “Acting on it” compares moving to cash on every warning with always keeping as much
+          invested as that did on average. Below zero means it did worse.
         </span>
       </p>
     </section>
@@ -163,13 +164,20 @@ export function Finding({ symbol, verdicts }: { symbol: string; verdicts: Verdic
   const count = known.filter(useful).length
   if (settled && !count) return NOWHERE
   const here = answers[symbol]
+  const ending = !here
+    ? ', not counting this one.' // It was looked up, and isn't on the list.
+    : here === 'failed'
+      ? '.'
+      : useful(here)
+        ? ', including this one.'
+        : '. This isn’t one of them.'
   return (
     <>
       Its warnings look like more than luck in{' '}
       <button className="plain" onClick={() => goTo('others')}>
         {settled ? `${count} of ${known.length}` : `… of ${markets}`} markets
       </button>
-      {settled && here && here !== 'failed' && (useful(here) ? ', including this one' : ', but not this one')}.
+      {settled ? ending : '.'}
     </>
   )
 }
@@ -178,13 +186,13 @@ export function Finding({ symbol, verdicts }: { symbol: string; verdicts: Verdic
 function costs(known: Verdict[]) {
   const traded = known.filter(({ share }) => share > 0 && share < 1)
   const behind = traded.filter(({ model, same_share }) => model.final < same_share.final).length
-  const where = behind === traded.length ? `all ${behind}` : `${behind} of the ${traded.length}`
+  const where =
+    (behind === traded.length ? `all ${behind}` : `${behind} of the ${traded.length}`) +
+    (traded.length < known.length ? ' markets where it traded' : '')
   return [
     known.some(useful) && `With ${known.length} markets to try, one could pass by chance.`,
     traded.length > 0 &&
-      `Acting on the warnings made less than always owning the same share in ${where}${
-        traded.length < known.length ? ' markets where it traded' : ''
-      }.`,
+      `In ${where}, acting on the warnings made less than always keeping the same part of the money invested.`,
   ].map((sentence) => sentence && ` ${sentence}`)
 }
 
@@ -204,14 +212,18 @@ function now(glance: Glance | 'failed' | undefined, limit: number) {
   return `${risk < limit ? 'No warning' : 'Warning'}: ${riskNear(risk, limit)} risk of a ${percent(glance.fall_size)} fall`
 }
 
-/** A value once it has stopped changing, for what is slow to work out. */
-function useSettled(value: number) {
-  const [settled, setSettled] = useState(value)
+/**
+ * A value once it has stopped changing, for what is slow to work out. The
+ * first one after the start counts at once.
+ */
+function useSettled(value: number, started: boolean) {
+  const [settled, setSettled] = useState<number>()
   useEffect(() => {
+    if (!started) return
     const timer = setTimeout(() => setSettled(value), 250)
     return () => clearTimeout(timer)
-  }, [value])
-  return settled
+  }, [value, started])
+  return settled ?? value
 }
 
 function Silhouette(props: { glance?: Glance; limit: number; theme: string }) {

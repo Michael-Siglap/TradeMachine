@@ -1,5 +1,5 @@
 import { riskNear, share } from '../src/format'
-import { expect, test, type App } from './app'
+import { expect, hold, test, type App } from './app'
 
 // Bitcoin has fewer days than the S&P 500, so a recent S&P 500 day has no
 // counterpart there. Keeping hold of it used to leave the page blank.
@@ -62,7 +62,7 @@ test('going back while pointing at the growth chart works', async ({ app, page }
 
 test('the board shows every market and which have a warning', async ({ app, page }) => {
   await app.open()
-  const board = page.getByRole('navigation', { name: 'Markets' })
+  const { board } = app
   const buttons = board.getByRole('button')
   await expect(buttons).toHaveCount(8)
   // The first visit trains every model, which is slow while other tests run.
@@ -89,7 +89,7 @@ test('switching on the board keeps the sheet being read in place', async ({ app,
   let before = NaN
   await expect.poll(async () => before === (before = await top()), { intervals: [200] }).toBe(true)
 
-  await page.getByRole('navigation', { name: 'Markets' }).getByRole('button', { name: /Nvidia/ }).click()
+  await app.board.getByRole('button', { name: /Nvidia/ }).click()
   await expect(app.picker).toHaveText('Nvidia')
   await expect(app.results).toContainText('of it in Nvidia')
   expect(Math.abs((await top()) - before)).toBeLessThan(2)
@@ -107,7 +107,7 @@ test('a button in the bar at the top does not move the page', async ({ app, page
 
 test('the tabs go to a sheet and show which one is open', async ({ app, page }) => {
   await app.open()
-  const tabs = page.getByRole('navigation', { name: 'On this page' })
+  const { tabs } = app
   const open = tabs.locator('[aria-current]')
   await expect(open).toHaveText('Today')
   for (const [name, id] of [['Compare', 'others'], ['Why', 'why'], ['Live test', 'paper']]) {
@@ -122,7 +122,7 @@ test('the tabs go to a sheet and show which one is open', async ({ app, page }) 
 
 test('a short sheet keeps its own tab', async ({ app, page }) => {
   await app.open('LONG') // It has no paper account yet, only a few words.
-  const tabs = page.getByRole('navigation', { name: 'On this page' })
+  const { tabs } = app
   await tabs.getByRole('button', { name: 'Live test' }).click()
   await expect(page.locator('#paper')).toBeFocused()
   await expect.poll(() => page.locator('#paper').evaluate((s) => s.getBoundingClientRect().top)).toBeLessThan(100)
@@ -130,8 +130,7 @@ test('a short sheet keeps its own tab', async ({ app, page }) => {
 })
 
 test('a tab works before the track record is there', async ({ app, page }) => {
-  let answer = () => {}
-  const held = new Promise<void>((resolve) => (answer = resolve))
+  const { held, release } = hold()
   await page.route('**/backtest?*', async (route) => {
     await held
     await route.continue()
@@ -141,36 +140,88 @@ test('a tab works before the track record is there', async ({ app, page }) => {
   await expect(page.locator('.every tbody')).toContainText('points', { timeout: 15_000 })
   const warnings = page.locator('#warnings')
   const top = () => warnings.evaluate((sheet) => sheet.getBoundingClientRect().top)
-  await page.getByRole('navigation', { name: 'On this page' }).getByRole('button', { name: 'Warnings' }).click()
+  await app.tabs.getByRole('button', { name: 'Warnings' }).click()
   await expect.poll(top).toBeLessThan(100)
-  answer()
+  release()
   await expect(app.results).toBeVisible()
   await expect(warnings).toBeFocused()
   expect(Math.abs(await top())).toBeLessThan(100)
 })
 
-test('a newcomer reads what this is, what the number means and how good it is', async ({ app, page }) => {
-  let answer = () => {}
-  const held = new Promise<void>((resolve) => (answer = resolve))
-  await page.route('**/NVDA/verdict?*', async (route) => {
+test('a tab still gets there when the track record arrives on the way', async ({ app, page }) => {
+  const { held, release } = hold()
+  await page.route('**/backtest?*', async (route) => {
     await held
     await route.continue()
   })
-  await app.open()
-  await expect(page.locator('.intro')).toBeInViewport()
-  await expect(page.locator('.intro')).toContainText('Use it to learn, not to trade.')
-  await expect(app.lead).toContainText('The S&P 500 is 500 large US companies.')
-  await expect(app.lead).toContainText('in … of 8 markets.')
-  const top = (await app.chart.boundingBox())!.y
-  answer()
-  // The top of the page and the comparison come from the same answers.
-  const heading = page.locator('.others h2')
-  await expect(app.lead).not.toContainText('…', { timeout: 15_000 })
-  await expect(heading).not.toHaveText('The same model on other markets')
-  const count = (await heading.innerText()).match(/\d of 8 markets/)?.[0]
-  await expect(app.lead).toContainText(count ?? 'weren’t clearly useful in any market.')
-  expect((await app.chart.boundingBox())!.y).toBe(top)
+  await page.goto('/')
+  await expect(page.locator('.every tbody')).toContainText('points', { timeout: 15_000 })
+  await app.tabs.getByRole('button', { name: 'Live test' }).click()
+  await page.waitForTimeout(150)
+  release()
+  await expect(app.results).toBeVisible()
+  await app.expectSheet('paper', 'Live test')
 })
+
+for (const width of [390, 1440]) {
+  test(`a tab still gets there when a market arrives on the way, ${width} wide`, async ({ app, page }) => {
+    await page.setViewportSize({ width, height: 900 })
+    await app.open()
+    const { held, release } = hold()
+    await page.route('**/NVDA/forecast', async (route) => {
+      await held
+      await route.continue()
+    })
+    await app.board.getByRole('button', { name: /Nvidia/ }).click()
+    await app.tabs.getByRole('button', { name: 'Profit' }).click()
+    await page.waitForTimeout(150)
+    release()
+    await expect(app.results).toContainText('of it in Nvidia')
+    await app.expectSheet('money', 'Profit')
+    await expect(page.locator('#money')).toBeFocused()
+  })
+}
+
+test('the board shows that there are more markets at any width', async ({ app, page }) => {
+  await app.open()
+  for (let width = 320; width <= 1240; width += 20) {
+    await page.setViewportSize({ width, height: 900 })
+    const { hidden, cut } = await app.board.locator('ul').evaluate((list) => {
+      list.scrollLeft = 0
+      const edges = [...list.querySelectorAll('button')].map((button) => button.getBoundingClientRect())
+      return {
+        hidden: edges.filter(({ left }) => left >= list.clientWidth).length,
+        cut: edges.filter(({ left, right }) => left < list.clientWidth - 20 && right > list.clientWidth + 20).length,
+      }
+    })
+    if (hidden) expect(cut, `${width} wide`).toBe(1)
+  }
+})
+
+for (const width of [320, 1280]) {
+  test(`a newcomer reads what this is, what the number means and how good it is, ${width} wide`, async ({ app, page }) => {
+    await page.setViewportSize({ width, height: 900 })
+    const { held, release } = hold()
+    await page.route('**/NVDA/verdict?*', async (route) => {
+      await held
+      await route.continue()
+    })
+    await app.open()
+    await expect(page.locator('.intro')).toBeInViewport()
+    await expect(page.locator('.intro')).toContainText('Use it to learn, not to trade.')
+    await expect(app.lead).toContainText('The S&P 500 is 500 large US companies.')
+    await expect(app.lead).toContainText('in … of 8 markets.')
+    const top = (await app.chart.boundingBox())!.y
+    release()
+    // The top of the page and the comparison come from the same answers.
+    const heading = page.locator('.others h2')
+    await expect(app.lead).not.toContainText('…', { timeout: 15_000 })
+    await expect(heading).not.toHaveText('The same model on other markets')
+    const count = (await heading.innerText()).match(/\d of 8 markets/)?.[0]
+    await expect(app.lead).toContainText(count ?? 'weren’t clearly useful in any market.')
+    expect((await app.chart.boundingBox())!.y).toBe(top)
+  })
+}
 
 test('the top of the page says whether the open market is one of them', async ({ app, page }) => {
   await page.route('**/verdict?*', async (route) => {
@@ -181,11 +232,11 @@ test('the top of the page says whether the open market is one of them', async ({
     await route.fulfill({ json })
   })
   await app.open()
-  await expect(app.lead).toContainText('in 1 of 8 markets, but not this one.', { timeout: 15_000 })
+  await expect(app.lead).toContainText('in 1 of 8 markets. This isn’t one of them.', { timeout: 15_000 })
   await app.look('gold')
   await expect(app.lead).toContainText('in 1 of 8 markets, including this one.')
   await app.open('LONG')
-  await expect(app.lead).toContainText('in 1 of 8 markets.', { timeout: 15_000 })
+  await expect(app.lead).toContainText('in 1 of 8 markets, not counting this one.', { timeout: 15_000 })
   await app.lead.getByRole('button', { name: '1 of 8 markets' }).click()
   await expect(page.locator('#others')).toBeFocused()
   await expect(page.locator('#others h2')).toBeInViewport()
@@ -198,8 +249,8 @@ test('the markets are compared at the chosen level', async ({ app, page }) => {
     '^NDX': [0.3, 0.1, true, 0.9],
     '^RUT': [0.1, 0.3, false, 0.9], // No luck, but the wrong way round.
   }
-  let answer = () => {}
-  let held = Promise.resolve()
+  let { held, release } = hold()
+  release()
   await page.route('**/verdict?*', async (route) => {
     const url = new URL(route.request().url())
     if (url.searchParams.get('limit') === '0.25' && url.pathname.includes('GC')) await held
@@ -222,7 +273,7 @@ test('the markets are compared at the chosen level', async ({ app, page }) => {
   await app.open()
   const sheet = page.locator('.others')
   await expect(sheet.locator('h2')).toHaveText('Its warnings look like more than luck in 1 of 8 markets.')
-  await expect(sheet.locator('.lead')).toContainText('less than always owning the same share in 7 of the 8.')
+  await expect(sheet.locator('.lead')).toContainText('In 7 of the 8, acting on the warnings made less than always keeping the same part')
   const rows = sheet.locator('tbody tr')
   await expect(rows.nth(0)).toContainText('30%10%Likely−2.0 points')
   await expect(rows.nth(1)).toContainText('30%10%Not clear')
@@ -231,13 +282,13 @@ test('the markets are compared at the chosen level', async ({ app, page }) => {
   await expect(sheet).toContainText('every day since 2011, BTC-USD since 2017.')
 
   // Nothing is said about a new level until every market's answer for it is in.
-  held = new Promise<void>((resolve) => (answer = resolve))
+  ;({ held, release } = hold())
   verdicts['^NDX'] = [0.3, 0.1, false, 0.9]
   await page.getByLabel('Warn when the risk reaches').fill('25')
   await expect(sheet.locator('table')).toHaveAttribute('aria-busy', 'true')
   await expect(sheet.locator('.lead')).toContainText('with a warning at 30% risk')
   await expect(sheet.locator('h2')).toContainText('in 1 of 8')
-  answer()
+  release()
   await expect(sheet.locator('.lead')).toContainText('with a warning at 25% risk')
   await expect(sheet.locator('h2')).toContainText('in 2 of 8')
   await expect(sheet.locator('table')).toHaveAttribute('aria-busy', 'false')
@@ -267,22 +318,21 @@ test('a level at which nothing can be compared says so', async ({ app, page }) =
   await page.getByLabel('Warn when the risk reaches').fill('25')
   await expect(sheet.locator('h2')).toHaveText('Its warnings weren’t clearly useful in any market.')
   await expect(sheet.locator('.lead')).not.toContainText('by chance')
-  await expect(sheet.locator('.lead')).toContainText('in 0 of the 8.')
+  await expect(sheet.locator('.lead')).toContainText('In 0 of the 8, acting')
 })
 
 test('a market that can’t be opened from a list says why', async ({ app, page }) => {
   await app.open()
-  let answer = () => {}
-  const held = new Promise<void>((resolve) => (answer = resolve))
+  const { held, release } = hold()
   await page.route('**/GC%3DF/forecast', async (route) => {
     await held
     await route.fulfill({ status: 503, json: { message: 'Yahoo Finance is down.' } })
   })
-  const gold = page.getByRole('navigation', { name: 'Markets' }).getByRole('button', { name: /Gold/ })
+  const gold = app.board.getByRole('button', { name: /Gold/ })
   await gold.click()
   await expect(gold).toHaveAttribute('aria-busy', 'true')
   await expect(page.getByRole('status').filter({ hasText: 'Opening Gold' })).toHaveCount(1)
-  answer()
+  release()
   await expect(page.getByRole('alert')).toContainText('Yahoo Finance is down.')
   await expect(gold).not.toHaveAttribute('aria-busy')
   await expect(app.picker).toHaveText('the S&P 500')
@@ -292,9 +342,134 @@ test('a market that can’t be opened from a list says why', async ({ app, page 
   await expect(page.getByRole('alert')).toBeHidden()
 })
 
+test('a market that fails while nothing is open yet says so', async ({ app, page }) => {
+  const { held, release } = hold()
+  await page.route('**/%5EGSPC/forecast', async (route) => {
+    await held
+    await route.continue()
+  })
+  await page.route('**/GC%3DF/forecast', (route) =>
+    route.fulfill({ status: 503, json: { message: 'Yahoo Finance is down.' } }),
+  )
+  await page.goto('/')
+  await app.board.getByRole('button', { name: /Gold/ }).click()
+  await expect(page.getByRole('heading', { name: 'That market didn’t load' })).toBeVisible()
+  release() // Too late to count, and it must not take the message away.
+  await page.waitForTimeout(300)
+  await expect(page.getByRole('alert')).toContainText('Yahoo Finance is down.')
+  await page.getByRole('button', { name: 'Try again' }).click()
+  await expect(app.picker).toHaveText('the S&P 500', { timeout: 15_000 })
+})
+
+test('going back to a market that can’t be opened says why', async ({ app, page }) => {
+  await app.open()
+  await app.board.getByRole('button', { name: /Gold/ }).click()
+  await expect(app.picker).toHaveText('Gold')
+  await page.route('**/%5EGSPC/forecast', (route) =>
+    route.fulfill({ status: 503, json: { message: 'Yahoo Finance is down.' } }),
+  )
+  await page.goBack()
+  await expect(page.getByRole('alert')).toContainText('Yahoo Finance is down.')
+  await expect(app.picker).toHaveText('Gold')
+})
+
+test('closing the message leaves the page and the focus where they were', async ({ app, page }) => {
+  await app.open()
+  await page.route('**/NVDA/forecast', (route) =>
+    route.fulfill({ status: 503, json: { message: 'Yahoo Finance is down.' } }),
+  )
+  await page.evaluate(() => scrollTo({ top: 1500, behavior: 'instant' }))
+  const nvidia = app.board.getByRole('button', { name: /Nvidia/ })
+  await nvidia.click()
+  await page.getByRole('alert').getByRole('button', { name: 'Close' }).press('Enter')
+  await expect(page.getByRole('alert')).toBeHidden()
+  await expect(nvidia).toBeFocused()
+  expect(await page.evaluate(() => scrollY)).toBe(1500)
+})
+
+test('a market that was given up for another is no longer opening', async ({ app, page }) => {
+  await app.open()
+  const { held, release } = hold()
+  await page.route('**/GC%3DF/forecast', async (route) => {
+    await held
+    await route.continue()
+  })
+  const gold = app.board.getByRole('button', { name: /Gold/ })
+  await gold.click()
+  await expect(gold).toHaveAttribute('aria-busy', 'true')
+  await app.look('nvidia')
+  await expect(app.picker).toHaveText('Nvidia')
+  await expect(gold).not.toHaveAttribute('aria-busy')
+  await expect(app.board.getByRole('status')).toBeEmpty()
+  release()
+})
+
+test('a market that failed to be compared gets another chance', async ({ app, page }) => {
+  let down = true
+  await page.route('**/NVDA/verdict?*', (route) =>
+    down ? route.fulfill({ status: 503, json: { message: 'Down.' } }) : route.continue(),
+  )
+  await app.open()
+  const row = page.locator('.others tbody tr', { hasText: 'Nvidia' })
+  await expect(page.locator('.others h2')).toContainText('of 7 markets', { timeout: 15_000 })
+  await expect(row).toContainText('––––')
+  down = false
+  await app.board.getByRole('button', { name: /Nvidia/ }).click()
+  await expect(app.picker).toHaveText('Nvidia')
+  await expect(row).toContainText('points')
+  await expect(page.locator('.others h2')).toContainText('of 8 markets')
+})
+
+test('the comparison is asked for once, at the real cost', async ({ app, page }) => {
+  const asked: string[] = []
+  page.on('request', (request) => {
+    if (request.url().includes('/verdict?')) asked.push(new URL(request.url()).search)
+  })
+  await app.open()
+  await expect(page.locator('.every tbody tr', { hasText: 'points' })).toHaveCount(8, { timeout: 15_000 })
+  await page.waitForTimeout(400)
+  expect(asked).toEqual(Array(8).fill('?limit=0.3&cost=0.0005'))
+})
+
+test('the same market opens again after a new close', async ({ app, page }) => {
+  await app.open('NVDA')
+  const forecast = await app.forecast('NVDA')
+  const backtest = await app.backtest('NVDA', '')
+  const days = forecast.dates.length
+  /** One more day at the end of everything that has one entry a day. */
+  const longer = (value: unknown): unknown => {
+    if (Array.isArray(value)) return value.length === days ? [...value, value.at(-1)] : value.map(longer)
+    if (!value || typeof value !== 'object') return value
+    return Object.fromEntries(Object.entries(value).map(([key, part]) => [key, longer(part)]))
+  }
+  const next = longer(forecast) as typeof forecast
+  next.dates[days] = '2027-01-04'
+  await page.route('**/NVDA/forecast', (route) => route.fulfill({ json: next }))
+  await page.route('**/NVDA/backtest?*', (route) => route.fulfill({ json: longer(backtest) }))
+  await app.look('nvidia')
+  await app.expectLatest(next)
+  await expect(page.locator('.money .growth')).toContainText('$')
+  await expect(page.locator('.money .growth')).not.toContainText('NaN')
+})
+
+test('what was opened stays open in another market', async ({ app, page }) => {
+  await app.open()
+  const years = page.locator('details', { hasText: 'Year by year' })
+  const trades = page.locator('details', { hasText: 'Every trade' })
+  await years.locator('summary').click()
+  await app.board.getByRole('button', { name: /Nvidia/ }).click()
+  await expect(app.results).toContainText('of it in Nvidia')
+  await expect(years).toHaveAttribute('open')
+  await expect(trades).not.toHaveAttribute('open')
+  await years.locator('summary').click()
+  await app.board.getByRole('button', { name: /Gold/ }).click()
+  await expect(app.results).toContainText('of it in Gold')
+  await expect(years).not.toHaveAttribute('open')
+})
+
 test('the board agrees with a newer forecast', async ({ app, page }) => {
   await app.open()
-  const board = page.getByRole('navigation', { name: 'Markets' })
+  const { board } = app
   await expect(board.getByText('…')).toHaveCount(0, { timeout: 15_000 })
   const forecast = await app.forecast('NVDA')
   await page.route('**/NVDA/forecast', (route) =>
@@ -311,6 +486,10 @@ test('the board agrees with a newer forecast', async ({ app, page }) => {
 
 test('switching market asks for each answer once', async ({ app, page }) => {
   await app.open()
+  // At once, as the page asks again for what takes longer than a second.
+  const [backtest, paper] = [await app.backtest('NVDA', ''), await app.paper('NVDA')]
+  await page.route('**/NVDA/backtest?*', (route) => route.fulfill({ json: backtest }))
+  await page.route('**/NVDA/paper?*', (route) => route.fulfill({ json: paper }))
   const asked: string[] = []
   page.on('request', (request) => {
     if (/NVDA\/(forecast|backtest|paper)/.test(request.url())) asked.push(request.url())

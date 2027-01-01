@@ -1,3 +1,4 @@
+import { longDate, riskNear } from '../src/format'
 import { expect, test } from './app'
 
 test('pointing at the chart shows that day, and leaving returns to the latest', async ({ app }) => {
@@ -73,6 +74,51 @@ test('the reasons can move through the days too', async ({ app, page }) => {
   await expect(why).toContainText('That is the highest its risk has been.')
   await why.getByRole('button', { name: 'Show the latest day' }).click()
   await app.expectLatest(forecast)
+})
+
+test('the button for the day before stays under the pointer', async ({ app, page }) => {
+  const forecast = await app.forecast('^GSPC')
+  for (const width of [390, 1440]) {
+    await page.setViewportSize({ width, height: 900 })
+    await app.open()
+    const button = page.getByRole('button', { name: 'The day before' })
+    await button.scrollIntoViewIfNeeded()
+    const { x, y } = (await button.boundingBox())!
+    for (let clicks = 1; clicks <= 6; clicks++) {
+      await page.mouse.click(x + 20, y + 20)
+      await app.expectDay(forecast, forecast.dates.length - 1 - clicks)
+    }
+    expect((await button.boundingBox())!.y).toBeCloseTo(y, 0)
+  }
+})
+
+test('moving through the days is announced and keeps the focus', async ({ app, page }) => {
+  const { dates, risk } = await app.forecast('^GSPC')
+  const last = dates.length - 1
+  await app.open()
+  const why = page.locator('.why')
+  const said = why.getByRole('status')
+  await app.day.press('ArrowLeft') // The chart says it itself.
+  await expect(app.lead).toContainText(longDate(dates[last - 1]))
+  await expect(said).toBeEmpty()
+  await why.getByRole('button', { name: 'The day before' }).press('Enter')
+  await expect(said).toHaveText(`${longDate(dates[last - 2])}: ${riskNear(risk[last - 2], 0.3)} risk`)
+  const after = why.getByRole('button', { name: 'The day after' })
+  for (const day of [last - 1, last, last]) {
+    await after.press('Enter')
+    await expect(said).toContainText(longDate(dates[day]))
+  }
+  await expect(after).toBeDisabled()
+  await expect(after).toBeFocused()
+})
+
+test('the price beside a day stays on a small screen', async ({ app, page }) => {
+  await page.setViewportSize({ width: 320, height: 1000 })
+  await app.open()
+  for (let along = 0.3; along < 1; along += 0.06) {
+    await app.pointAt(along)
+    expect((await page.locator('.flag').boundingBox())!.x).toBeGreaterThanOrEqual(-0.5)
+  }
 })
 
 test('a day outside the chosen range brings the whole chart back', async ({ app, page }) => {

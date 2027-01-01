@@ -1,5 +1,5 @@
 import { longDate, money, percent, share as shareOf } from '../src/format'
-import { expect, test, type App } from './app'
+import { expect, hold, test, type App } from './app'
 
 /** The results on the page should be what the server works out. */
 async function expectResults(app: App, limit: number, cost = 0.0005) {
@@ -132,8 +132,7 @@ test('a new level says nothing about itself until its answer arrives', async ({ 
   const highest = (await level.getAttribute('max'))!
   await level.fill(highest)
   await expect(app.warnings).toContainText(`The risk hasn’t reached ${highest}%`)
-  let answer = () => {}
-  const held = new Promise<void>((resolve) => (answer = resolve))
+  const { held, release } = hold()
   await page.route('**/backtest?*', async (route) => {
     await held
     await route.continue()
@@ -141,7 +140,7 @@ test('a new level says nothing about itself until its answer arrives', async ({ 
   await level.fill('30')
   await expect(app.limit).toHaveAttribute('aria-valuenow', '30')
   await expect(app.warnings).toContainText(`The risk hasn’t reached ${highest}%`)
-  answer()
+  release()
   await expect(app.warnings).toContainText('it warned on')
 })
 

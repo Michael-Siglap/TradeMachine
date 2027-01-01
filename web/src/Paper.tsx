@@ -1,6 +1,7 @@
 import { memo, useEffect, useState } from 'react'
 
 import { paperPath, useLatest, type PaperRecord } from './api'
+import { Details } from './Details'
 import { longDate, moment, money, percent, riskNear, shortDate } from './format'
 import { Growth } from './Growth'
 import { PunchCard } from './PunchCard'
@@ -108,8 +109,7 @@ export const Paper = memo(function Paper({ symbol, market }: Props) {
           zoom
         />
       )}
-      <details>
-        <summary>Every saved call</summary>
+      <Details title="Every saved call">
         <div className="scroll" tabIndex={0} role="region" aria-label="Every saved call">
           <table>
             <thead>
@@ -136,7 +136,7 @@ export const Paper = memo(function Paper({ symbol, market }: Props) {
             </tbody>
           </table>
         </div>
-      </details>
+      </Details>
     </section>
   )
 })

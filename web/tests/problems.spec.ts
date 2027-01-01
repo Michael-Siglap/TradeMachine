@@ -1,4 +1,4 @@
-import { expect, test } from './app'
+import { expect, hold, test } from './app'
 
 const badSymbols = [
   ['NOPE', 'There are no prices for NOPE'],
@@ -55,8 +55,7 @@ test('the page works when the browser keeps nothing', async ({ app, page }) => {
 })
 
 test('a slow first load says what is happening', async ({ app, page }) => {
-  let answer = () => {}
-  const held = new Promise<void>((resolve) => (answer = resolve))
+  const { held, release } = hold()
   await page.route('**/forecast', async (route) => {
     await held
     await route.continue()
@@ -64,7 +63,7 @@ test('a slow first load says what is happening', async ({ app, page }) => {
   await page.goto('/')
   await expect(page.getByRole('status').filter({ hasText: 'Reading years of prices' })).toBeVisible()
   await expect(page.locator('.intro')).toContainText('TradeMachine uses past prices')
-  answer()
+  release()
   await expect(app.day).toBeVisible()
   await expect(page.locator('.intro')).toContainText('TradeMachine uses past prices')
 })

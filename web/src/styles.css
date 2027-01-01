@@ -237,6 +237,7 @@ a {
 /* Today's risk in every market */
 
 .board {
+  --gap: clamp(1rem, 1.8vw, 2.5rem);
   grid-area: board;
   margin-inline: calc(-1 * var(--edge));
 
@@ -245,7 +246,7 @@ a {
     display: grid;
     grid-auto-flow: column;
     grid-auto-columns: minmax(7.25rem, 1fr);
-    gap: clamp(1rem, 1.8vw, 2.5rem);
+    gap: var(--gap);
     padding: 0.375rem var(--edge); /* Room for the focus ring. */
     overflow-x: auto;
     scrollbar-width: none;
@@ -824,7 +825,7 @@ a {
   white-space: nowrap;
 
   &.before {
-    translate: -100%;
+    translate: max(-100%, -1 * var(--room)); /* Not past the edge of a small screen. */
   }
 
   strong {
@@ -917,7 +918,7 @@ a {
   display: flex;
   align-items: center;
   gap: 0.5rem;
-  margin-top: 0.5rem;
+  margin-block: -0.75rem -0.5rem; /* Close to the heading, which it completes. */
   margin-left: -0.625rem;
   font-weight: 650;
   font-variant-numeric: tabular-nums;
@@ -934,11 +935,11 @@ a {
     height: 2.75rem;
     border-radius: 50%;
 
-    &:hover:enabled {
+    &:hover:not([aria-disabled]) {
       background: color-mix(in oklab, var(--ink) 12%, var(--paper));
     }
 
-    &:disabled {
+    &[aria-disabled] {
       opacity: 0.35;
       cursor: default;
     }
@@ -1679,6 +1680,41 @@ summary {
 
 /* Smaller screens */
 
+/* When they don't all fit, one is cut off to show that there are more. */
+@media (max-width: 72rem) {
+  .board ul {
+    --whole: 7;
+    --part: 0.5;
+    grid-auto-columns: calc(
+      (100% + var(--edge) - var(--whole) * var(--gap)) / (var(--whole) + var(--part))
+    );
+
+    @media (max-width: 64.5rem) {
+      --whole: 6;
+    }
+
+    @media (max-width: 56rem) {
+      --whole: 5;
+    }
+
+    @media (max-width: 47rem) {
+      --whole: 4;
+    }
+
+    @media (max-width: 38rem) {
+      --whole: 3;
+    }
+
+    @media (max-width: 30rem) {
+      --whole: 2;
+    }
+
+    @media (max-width: 22rem) {
+      --part: 0.25;
+    }
+  }
+}
+
 @media (max-width: 80rem) {
   .limit-handle span {
     display: none; /* The words no longer fit beside the chart. */
@@ -1796,11 +1832,6 @@ summary {
   .tab {
     font-size: 0.8125rem;
     font-stretch: 86%;
-  }
-
-  /* Wide enough for one of them to be cut off, which shows that there are more. */
-  .board ul {
-    grid-auto-columns: 8.25rem;
   }
 
   .board-note {

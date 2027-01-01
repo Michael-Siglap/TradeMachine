@@ -12,13 +12,46 @@ const SHEETS = [
   ['others', 'Compare'],
 ] as const
 
+const UNDERWAY = 2500 // Milliseconds. Going from one end to the other takes about half.
+let trip: { goOn: () => void; over: AbortController } | undefined
+
 /** Scroll to a sheet. Whoever uses a keyboard or a screen reader goes along. */
-export function goTo(id: string) {
-  const behavior = matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth'
-  const sheet = document.getElementById(id)
-  if (id === SHEETS[0][0]) scrollTo({ top: 0, behavior })
-  else sheet?.scrollIntoView({ behavior })
-  sheet?.focus({ preventScroll: true })
+export function goTo(id: string, behavior: ScrollBehavior = 'smooth') {
+  const still = matchMedia('(prefers-reduced-motion: reduce)').matches
+  const go = (behavior: ScrollBehavior) => {
+    if (id === SHEETS[0][0]) scrollTo({ top: 0, behavior })
+    else document.getElementById(id)?.scrollIntoView({ behavior })
+  }
+  const how = still ? 'instant' : behavior
+  trip?.over.abort()
+  const over = new AbortController()
+  const { signal } = over
+  trip = { goOn: () => go(how), over }
+  go(how)
+  document.getElementById(id)?.focus({ preventScroll: true })
+
+  // What arrives on the way can move the sheet, so make sure at the end.
+  // Whoever starts to scroll in the meantime has changed their mind.
+  const end = () => over.abort()
+  const arrive = () => {
+    end()
+    go('instant')
+  }
+  addEventListener('scrollend', arrive, { signal })
+  for (const event of ['wheel', 'touchmove', 'keydown']) {
+    addEventListener(event, end, { signal, passive: true })
+  }
+  setTimeout(end, UNDERWAY)
+}
+
+/**
+ * Continue to that sheet, if the page is still on its way there, after a new
+ * market has moved it or put another in its place.
+ */
+export function goOn() {
+  if (!trip || trip.over.signal.aborted) return false
+  trip.goOn()
+  return true
 }
 
 const READING = 200 // Pixels from the top. No sheet is short enough to end above it.

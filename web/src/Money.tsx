@@ -1,4 +1,5 @@
 import type { Backtest, Forecast } from './api'
+import { Details } from './Details'
 import { longDate, money, percent, share, shortDate } from './format'
 import { Growth } from './Growth'
 import { Slider } from './Slider'
@@ -104,8 +105,7 @@ export function Money({ forecast, backtest, market, cost, busy, onCost }: Props)
       </div>
 
       <div className="pair">
-        <details>
-          <summary>Year by year</summary>
+        <Details title="Year by year">
           <div className="scroll" tabIndex={0} role="region" aria-label="Year by year">
             <table>
               <thead>
@@ -131,9 +131,8 @@ export function Money({ forecast, backtest, market, cost, busy, onCost }: Props)
               </tbody>
             </table>
           </div>
-        </details>
-        <details>
-          <summary>Every trade the model made</summary>
+        </Details>
+        <Details title="Every trade the model made">
           <div className="scroll" tabIndex={0} role="region" aria-label="Every trade">
             <table>
               <thead>
@@ -155,7 +154,7 @@ export function Money({ forecast, backtest, market, cost, busy, onCost }: Props)
             </table>
             {trades.length === 0 && <p>At this level it never buys.</p>}
           </div>
-        </details>
+        </Details>
       </div>
     </>
   )
