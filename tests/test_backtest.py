@@ -161,6 +161,25 @@ def test_a_gap_that_rests_on_a_few_stretches_could_be_luck():
     assert luck(once)
 
 
+@pytest.mark.parametrize("warns", ["rarely", "nearly always"])
+@pytest.mark.parametrize(("quarters", "luck"), [(3, True), (9, True), (10, False)])
+def test_a_few_quarters_that_all_agree_could_be_luck(quarters, luck, warns):
+    # No fall ever followed the rare kind of day, so no resample can disagree.
+    days = pd.bdate_range("2010-01-01", "2019-12-31")
+    quarter = pd.Series(days.to_period("Q"), days)
+    rare = quarter.isin(quarter.unique()[:quarters])
+    fell = ~rare & (np.arange(len(days)) % 4 == 0)
+    warned = rare if warns == "rarely" else ~rare
+    found = check_warnings(
+        SimpleNamespace(
+            risk=warned * 0.9, worst=-0.1 * fell, fell=fell.astype(float)
+        )
+    )
+    rates = [found["after"], found["otherwise"]]
+    assert min(rates) == 0 and max(rates) > 0.2
+    assert found["luck"] is luck
+
+
 def test_summary_of_known_values():
     index = pd.DatetimeIndex(["2020-01-01", "2021-01-01", "2022-01-01"])
     stats = summarize(pd.Series([10_000, 20_000, 12_100], index))

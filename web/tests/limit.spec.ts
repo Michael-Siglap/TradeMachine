@@ -1,4 +1,4 @@
-import { money, percent } from '../src/format'
+import { money, percent, share as shareOf } from '../src/format'
 import { expect, test, type App } from './app'
 
 /** The results on the page should be what the server works out. */
@@ -10,7 +10,7 @@ async function expectResults(app: App, limit: number, cost = 0.0005) {
   await expect(app.results).toContainText(
     `would have become ${money(summary.model.final)}, with a worst drop of ${percent(-summary.model.worst_drop)}.`,
   )
-  await expect(app.results).toContainText(`Always keeping ${percent(share)} of it`)
+  await expect(app.results).toContainText(`Always keeping ${shareOf(share)} of it`)
   await expect(app.results).toContainText(
     `would have made it ${money(summary.same_share.final)}, with a worst drop of ${percent(-summary.same_share.worst_drop)}.`,
   )
@@ -91,6 +91,89 @@ test('the headline gives the risk, and the level decides if it is a warning', as
   await expect(app.lead).toContainText(/^No warning\./)
 })
 
+test('a risk just below the level never reads as if it had reached it', async ({ app, page }) => {
+  const forecast = await app.forecast('^GSPC')
+  forecast.risk[forecast.risk.length - 1] = 0.2996
+  await page.route('**/forecast', (route) => route.fulfill({ json: forecast }))
+  await app.open()
+  await expect(app.headline).toContainText('29.9% risk of a')
+  await expect(app.lead).toContainText('No warning.')
+  await expect(page.locator('.why h2')).toHaveText('Why 29.9%?')
+})
+
+test('a level only reached in the past month has not been judged yet', async ({ app, page }) => {
+  const forecast = await app.forecast('^GSPC')
+  const answer = await app.backtest('^GSPC', '')
+  const show = async (latest: number, rest: number, found: Partial<typeof answer.warnings>) => {
+    const risk = forecast.risk.map((_, day) => (day === forecast.risk.length - 5 ? latest : rest))
+    await page.route('**/forecast', (route) => route.fulfill({ json: { ...forecast, risk } }))
+    await page.route('**/backtest?*', (route) =>
+      route.fulfill({ json: { ...answer, warnings: { ...answer.warnings, caught: null, luck: null, ...found } } }),
+    )
+    await app.open()
+  }
+  await show(0.4, 0.1, { warned: 0, after: null })
+  await expect(app.warnings).toContainText('At this level it has only just started warning.')
+  await expect(app.warnings).toContainText('The risk was never 30% or more until the past month')
+  await show(0.1, 0.1, { warned: 0, after: null })
+  await expect(app.warnings).toContainText('At this level it has never warned.')
+  await show(0.1, 0.4, { warned: 1, otherwise: null })
+  await expect(app.warnings).toContainText('At this level it has only just stopped warning.')
+  await expect(app.warnings).toContainText('The risk was never below 30% until the past month')
+  await show(0.4, 0.4, { warned: 1, otherwise: null })
+  await expect(app.warnings).toContainText('At this level it always warns.')
+})
+
+test('a new level says nothing about itself until its answer arrives', async ({ app, page }) => {
+  await app.open()
+  const level = page.getByLabel('Warn when the risk reaches')
+  const highest = (await level.getAttribute('max'))!
+  await level.fill(highest)
+  await expect(app.warnings).toContainText(`The risk hasn’t reached ${highest}%`)
+  let answer = () => {}
+  const held = new Promise<void>((resolve) => (answer = resolve))
+  await page.route('**/backtest?*', async (route) => {
+    await held
+    await route.continue()
+  })
+  await level.fill('30')
+  await expect(app.limit).toHaveAttribute('aria-valuenow', '30')
+  await expect(app.warnings).toContainText(`The risk hasn’t reached ${highest}%`)
+  answer()
+  await expect(app.warnings).toContainText('It has warned on')
+})
+
+test('the money is judged against both the same share and just holding', async ({ app, page }) => {
+  const answer = await app.backtest('^GSPC', '')
+  const verdicts = [
+    [3, 1, 2, 'would have paid off.'],
+    [2, 1, 3, 'would have beaten the same share, but not just holding.'],
+    [1, 2, 3, 'would have cost money.'],
+    [2, 3, 1, 'would have beaten just holding, but not the same share.'],
+    [2.02, 2, 3, 'would have matched always owning the same share.'],
+  ] as const
+  for (const [model, same_share, holding, verdict] of verdicts) {
+    const { summary } = answer
+    await page.route('**/backtest?*', (route) =>
+      route.fulfill({
+        json: {
+          ...answer,
+          share: 0.9985,
+          summary: {
+            model: { ...summary.model, final: model * 10_000 },
+            same_share: { ...summary.same_share, final: same_share * 10_000 },
+            holding: { ...summary.holding, final: holding * 10_000 },
+          },
+        },
+      }),
+    )
+    await app.open()
+    await expect(page.locator('.money h2')).toHaveText(`Acting on its warnings ${verdict}`)
+  }
+  // Almost always is not always.
+  await expect(app.results).toContainText('Always keeping 99.9% of it')
+})
+
 test('a level that always or never warns has nothing to compare', async ({ app, page }) => {
   await app.open()
   const level = page.getByLabel('Warn when the risk reaches')
@@ -100,7 +183,7 @@ test('a level that always or never warns has nothing to compare', async ({ app, 
   await level.fill('5')
   await expect(app.warnings).toContainText('At this level it always warns.')
   await expect(page.locator('.money h2')).toHaveText('At this level it never leaves cash.')
-  await expect(app.warnings).not.toContainText('Most falls came without a warning')
+  await expect(app.warnings).not.toContainText('Most days with a fall ahead')
 })
 
 test('a gap that could be luck is pointed out', async ({ app, page }) => {
@@ -122,6 +205,13 @@ test('a gap that could be luck is pointed out', async ({ app, page }) => {
   await show({ after: 0.21, otherwise: 0.2, luck: true })
   await expect(app.warnings).toContainText('falls were about as common without a warning.')
   await expect(luck).toBeHidden()
+
+  await show({ caught: 0.004 })
+  await expect(app.warnings).toContainText(
+    'Most days with a fall ahead had no warning. Only 0.4% did.',
+  )
+  await show({ caught: 0.6 })
+  await expect(app.warnings).not.toContainText('Most days with a fall ahead')
 })
 
 test('only dollars earn interest', async ({ app, page }) => {

@@ -1,5 +1,5 @@
 import type { Backtest, Forecast } from './api'
-import { longDate, money, percent, shortDate } from './format'
+import { longDate, money, percent, share, shortDate } from './format'
 import { Growth } from './Growth'
 import { Slider } from './Slider'
 
@@ -15,19 +15,20 @@ interface Props {
 
 /** What moving to cash on every warning would have made. */
 export function Money({ forecast, backtest, market, cost, busy, onCost }: Props) {
-  const { share, interest, trades } = backtest
+  const { interest, trades } = backtest
   const { model, same_share, holding } = backtest.summary
   const lastDay = forecast.dates[forecast.dates.length - 1]
-  const always = `Always ${percent(share)}`
+  const invested = share(backtest.share)
+  const always = `Always ${invested}`
 
   return (
     <section className="sheet money">
       <h2>{verdict(backtest)}</h2>
       <p className="lead">
         Since {longDate(forecast.dates[0])}, $10,000 that moved to cash on every warning would have
-        become {money(model.final)}, with a worst drop of {percent(-model.worst_drop)}. Always
-        keeping {percent(share)} of it in {market}, the same share on average, would have made it{' '}
-        {money(same_share.final)}, with a worst drop of {percent(-same_share.worst_drop)}.
+        become {money(model.final)}, with a worst drop of {share(-model.worst_drop)}. Always
+        keeping {invested} of it in {market}, the same share on average, would have made it{' '}
+        {money(same_share.final)}, with a worst drop of {share(-same_share.worst_drop)}.
       </p>
 
       <div className="settings">
@@ -81,14 +82,14 @@ export function Money({ forecast, backtest, market, cost, busy, onCost }: Props)
             </tr>
             <tr>
               <th scope="row">Worst drop</th>
-              <td>{percent(model.worst_drop)}</td>
-              <td>{percent(same_share.worst_drop)}</td>
-              <td>{percent(holding.worst_drop)}</td>
+              <td>{share(model.worst_drop)}</td>
+              <td>{share(same_share.worst_drop)}</td>
+              <td>{share(holding.worst_drop)}</td>
             </tr>
             <tr>
               <th scope="row">Average invested</th>
-              <td>{percent(share)}</td>
-              <td>{percent(share)}</td>
+              <td>{invested}</td>
+              <td>{invested}</td>
               <td>100%</td>
             </tr>
           </tbody>
@@ -151,13 +152,25 @@ export function Money({ forecast, backtest, market, cost, busy, onCost }: Props)
   )
 }
 
-/** Judged against the same share, since owning less is no skill in itself. */
+/**
+ * Judged against the same share, since owning less is no skill in itself. It
+ * only paid off, or cost money, if just holding says so too.
+ */
 function verdict({ summary, share }: Backtest) {
   if (share === 0) return 'At this level it never leaves cash.'
   if (share === 1) return 'At this level it never moves to cash.'
-  const ahead = summary.model.final / summary.same_share.final - 1
-  if (Math.abs(ahead) < 0.02) return 'Acting on its warnings would have changed little.'
-  return ahead > 0
-    ? 'Acting on its warnings would have paid off.'
+  const { model, same_share, holding } = summary
+  const ahead = model.final / same_share.final - 1
+  const beatHolding = model.final > holding.final
+  if (Math.abs(ahead) < 0.02) {
+    return 'Acting on its warnings would have matched always owning the same share.'
+  }
+  if (ahead > 0) {
+    return beatHolding
+      ? 'Acting on its warnings would have paid off.'
+      : 'Acting on its warnings would have beaten the same share, but not just holding.'
+  }
+  return beatHolding
+    ? 'Acting on its warnings would have beaten just holding, but not the same share.'
     : 'Acting on its warnings would have cost money.'
 }

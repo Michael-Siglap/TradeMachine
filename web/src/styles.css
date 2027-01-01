@@ -194,9 +194,15 @@ a {
 }
 
 .headline h1 {
+  display: inline;
   font: inherit;
   font-stretch: inherit;
   font-variant-numeric: tabular-nums; /* Holds still while scrubbing. */
+}
+
+.headline h1 span:last-child::before {
+  content: '\a'; /* The market starts a new line, after "in". */
+  white-space: pre;
 }
 
 .waiting {
@@ -1189,8 +1195,20 @@ summary {
     font-size: clamp(1.75rem, 9.8vw, 5rem);
   }
 
-  .headline h1 span {
-    display: block; /* Always three lines, whatever the risk is. */
+  /* The lines break in the same places, whatever the risk is. */
+  .headline h1 span:first-child {
+    display: block;
+  }
+
+  .headline h1 span:last-child {
+    &::before {
+      content: none;
+    }
+
+    &::after {
+      content: '\a';
+      white-space: pre;
+    }
   }
 
   .call {

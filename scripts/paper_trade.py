@@ -32,11 +32,16 @@ def main() -> int:
         try:
             new = save_todays_call(symbol)
             market = load_market(symbol)
-            interest = interest_for(market)
         except MarketError as error:
             print(error, file=sys.stderr)
             failed = True
             continue
+        try:
+            interest = interest_for(market)
+        except MarketError as error:
+            # The call is saved, which is what matters. Only the figures suffer.
+            print(f"{error} Until then, cash earns nothing.", file=sys.stderr)
+            interest = None
         calls = read_calls(symbol)
         account = follow_calls(market.prices["Close"], calls, interest)
         last = calls.iloc[-1]

@@ -1,3 +1,6 @@
+import threading
+import time
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import replace
 from datetime import datetime, timezone
 
@@ -64,13 +67,15 @@ def test_backtest_matches_the_python_result(client, close, bills, symbol, earns)
     assert len(body["trades"]) == len(expected.trades)
     assert body["share"] == pytest.approx(expected.share)
     assert body["interest"] is earns
-    assert body["warnings"] == pytest.approx(check_warnings(forecast))
+    found = check_warnings(forecast)
+    assert body["warnings"] == pytest.approx({"limit": DEFAULT_LIMIT, **found})
 
 
 def test_a_limit_of_zero_always_warns_and_never_buys(client):
     body = client.get("/api/markets/YEN/backtest?limit=0").json()
     assert body["trades"] == [] and body["model"][-1] == 10_000
-    assert body["warnings"]["warned"] == 1 and body["warnings"]["otherwise"] is None
+    found = body["warnings"]
+    assert found["limit"] == 0 and found["warned"] == 1 and found["otherwise"] is None
 
 
 def test_the_model_is_trained_once_per_market(client, monkeypatch):
@@ -114,7 +119,55 @@ def test_a_missing_interest_rate_is_explained(client, monkeypatch):
     monkeypatch.setattr(api, "load_market", fail)
     assert client.get("/api/markets/TEST/forecast").status_code == 200
     answer = client.get("/api/markets/TEST/backtest")
-    assert answer.status_code == 503 and answer.json()["message"] == "No rates."
+    assert answer.status_code == 503
+    assert "Treasury bill rate" in answer.json()["message"]
+
+
+@pytest.fixture
+def clashes(monkeypatch):
+    """Notes when a second thread starts calculating before the first is done."""
+    found, busy = [], threading.Lock()
+
+    def watch(name):
+        work = getattr(api, name)
+
+        def watched(*args, **kwargs):
+            if not busy.acquire(blocking=False):
+                found.append(name)
+                return work(*args, **kwargs)
+            try:
+                time.sleep(0.05)
+                return work(*args, **kwargs)
+            finally:
+                busy.release()
+
+        monkeypatch.setattr(api, name, watched)
+
+    return found, watch
+
+
+def ask_at_once(client, *paths):
+    with ThreadPoolExecutor(len(paths)) as pool:
+        answers = list(pool.map(lambda path: client.get(f"/api/markets/{path}"), paths))
+    assert [answer.status_code for answer in answers] == [200] * len(paths)
+
+
+def test_results_for_one_market_are_worked_out_in_turn(client, clashes):
+    # Two threads searching the same new pandas index can get an error.
+    found, watch = clashes
+    for name in ("interest_for", "run_backtest", "check_warnings", "follow_calls"):
+        watch(name)
+    ask_at_once(client, "TEST/backtest", "test/paper", "TEST/backtest?limit=0.2")
+    assert found == []
+
+
+def test_markets_take_turns_with_the_interest_rate(client, clashes):
+    found, watch = clashes
+    for symbol in ("ONE", "TWO", "THREE"):
+        client.get(f"/api/markets/{symbol}/forecast")
+    watch("interest_for")
+    ask_at_once(client, "ONE/backtest", "TWO/paper", "THREE/backtest")
+    assert found == []
 
 
 @pytest.mark.parametrize(

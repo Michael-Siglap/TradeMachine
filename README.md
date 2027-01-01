@@ -91,15 +91,17 @@ It is a logistic regression on eight signals taken from past prices. Each predic
 | Gold | 32% | 16% | 11% | Unlikely |
 | Bitcoin | 36% | 29% | 27% | Yes |
 
-Warnings come in clusters, so there are far fewer separate cases than days. A gap counts as unlikely to be luck if it stays in at least 95% of resamples, which draw whole quarters. Most falls came without any warning.
+Warnings come in clusters, so there are far fewer separate cases than days. A gap counts as unlikely to be luck if it stays in at least 95% of resamples, which draw whole quarters, and if at least ten quarters had a warning and ten had a day without one. Even so, with eight markets to try, one could pass by chance. Most days with a fall ahead had no warning.
 
-**Acting on them doesn't pay.** In all eight markets, moving to cash on every warning made less than always owning the same share, because it also misses the rebounds. It didn't lower the risk either: the worst drop was deeper in six of the eight.
+**Acting on them doesn't pay.** In all eight markets, moving to cash on every warning made less than always owning the same share. In seven of them it also missed the rebounds, and for gold the cost of trading was enough. It didn't lower the risk either: the worst drop was deeper in six of the eight.
 
 | S&P 500, February 2011 to December 2026 | $10,000 became | Growth a year | Worst drop |
 | --- | --- | --- | --- |
 | In cash during warnings | $25,030 | 5.9% | -37% |
 | Always 89% invested | $48,644 | 10.5% | -31% |
 | Just holding | $55,558 | 11.4% | -34% |
+
+Index prices leave out dividends, so holding one would have done better than this.
 
 So treat a warning as a hint that the next month may be rough, not as a reason to sell.
 

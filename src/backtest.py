@@ -22,6 +22,7 @@ DEFAULT_LIMIT = 0.30  # Warn, and move to cash, when a sharp fall is this likely
 DEFAULT_COST = 0.0005  # 0.05% of the money traded, each time it trades.
 STARTING_MONEY = 10_000
 RESAMPLES = 2_000
+FEWEST_QUARTERS = 10  # With fewer than this, resampling says too little.
 
 
 @dataclass(frozen=True)
@@ -169,7 +170,7 @@ def check_warnings(forecast: Forecast, limit: float = DEFAULT_LIMIT) -> dict:
         the market never fell that far.
     stretches: how many separate runs of days the warnings came in.
     luck: whether the gap between after and otherwise could be down to chance.
-        None if there is no gap to measure.
+        None if there is nothing to compare.
     """
     known = forecast.worst.notna()
     fell = forecast.fell[known] == 1
@@ -194,6 +195,9 @@ def _could_be_luck(fell: pd.Series, warned: pd.Series) -> bool:
 
     Warnings and falls both come in clusters, so neighbouring days say much the
     same thing. Drawing whole quarters keeps those clusters together.
+
+    That fails when only a few quarters had a warning. If they all went the same
+    way, so does nearly every draw, however easily it could have been chance.
     """
     counts = (
         pd.DataFrame(
@@ -208,6 +212,9 @@ def _could_be_luck(fell: pd.Series, warned: pd.Series) -> bool:
         .sum()
         .to_numpy(float)
     )
+
+    if min((counts[:, 1] > 0).sum(), (counts[:, 3] > 0).sum()) < FEWEST_QUARTERS:
+        return True
 
     def gap(sums: np.ndarray) -> np.ndarray:
         with np.errstate(invalid="ignore"):  # A draw may have no warnings.

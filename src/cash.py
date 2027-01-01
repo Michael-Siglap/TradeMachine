@@ -11,9 +11,10 @@ from collections.abc import Callable
 
 import pandas as pd
 
-from src.data import Market, load_market
+from src.data import Market, MarketError, YahooUnavailableError, load_market
 
 BILLS = "^IRX"  # The three-month Treasury bill rate, in percent a year.
+DOLLARS = ("USD", "USX")  # Yahoo quotes some futures in US cents, as USX.
 
 
 def interest_for(
@@ -23,9 +24,16 @@ def interest_for(
 
     None if the market isn't priced in dollars.
     """
-    if market.currency != "USD":
+    if market.currency not in DOLLARS:
         return None
-    return daily_interest(load(BILLS).prices["Close"], market.prices.index)
+    try:
+        bills = load(BILLS)
+    except MarketError as error:
+        raise YahooUnavailableError(
+            "Yahoo Finance didn't return the US Treasury bill rate, which money "
+            "in cash earns here. Try again in a minute."
+        ) from error
+    return daily_interest(bills.prices["Close"], market.prices.index)
 
 
 def daily_interest(percent_a_year: pd.Series, days: pd.DatetimeIndex) -> pd.Series:

@@ -65,7 +65,7 @@ def main() -> int:
         print(f"  {feature.label:<38}{value:>+8.1%}   {push:>+5.1f} points")
 
     found = check_warnings(forecast, args.limit)
-    print(f"\nIt warned on {found['warned']:.0%} of days")
+    print(f"\nIt warned on {found['warned']:.1%} of days")
     for label, rate in (
         ("After a warning", found["after"]),
         ("On other days", found["otherwise"]),
@@ -82,7 +82,7 @@ def main() -> int:
     print(f"\n$10,000 since {forecast.close.index[0]:%Y-%m-%d}")
     for label, value in (
         ("In cash during warnings", result.model),
-        (f"Always {result.share:.0%} invested", result.same_share),
+        (f"Always {result.share:.1%} invested", result.same_share),
         ("Just holding", result.holding),
     ):
         stats = summarize(value)

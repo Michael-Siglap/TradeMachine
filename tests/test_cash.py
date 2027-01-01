@@ -4,7 +4,7 @@ import pandas as pd
 import pytest
 
 from src.cash import BILLS, daily_interest, interest_for
-from src.data import Market
+from src.data import Market, UnknownMarketError, YahooUnavailableError
 
 
 def make_market(symbol, currency, close):
@@ -41,3 +41,15 @@ def test_only_dollars_earn_interest():
     earned = interest_for(make_market("^GSPC", "USD", close), load)
     assert asked == [BILLS]
     assert earned.tolist() == pytest.approx([0, 0.0001, 0.0001])
+    # Corn is quoted in US cents.
+    cents = interest_for(make_market("ZC=F", "USX", close), load)
+    assert cents.tolist() == earned.tolist()
+
+
+def test_a_missing_rate_is_not_blamed_on_the_market():
+    def load(symbol):
+        raise UnknownMarketError(f"No prices for {symbol}.")
+
+    close = pd.Series([1.0, 2], pd.bdate_range("2024-01-01", periods=2))
+    with pytest.raises(YahooUnavailableError, match="Treasury bill rate"):
+        interest_for(make_market("^GSPC", "USD", close), load)

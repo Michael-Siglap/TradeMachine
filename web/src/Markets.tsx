@@ -1,7 +1,7 @@
 import { memo, useEffect, useRef, useState } from 'react'
 
 import { getJson, marketPath, type Glance, type MarketName } from './api'
-import { percent } from './format'
+import { percent, riskNear } from './format'
 import { drawMountain, shapeOf } from './mountain'
 import { useSize } from './useSize'
 
@@ -63,7 +63,7 @@ export const Markets = memo(function Markets(props: Props) {
                 <strong>{market.name}</strong>
                 <span>
                   {ready
-                    ? `${risk < limit ? 'No warning' : 'Warning'}: ${percent(risk)} risk of a ${percent(glance.fall_size)} fall`
+                    ? `${risk < limit ? 'No warning' : 'Warning'}: ${riskNear(risk, limit)} risk of a ${percent(glance.fall_size)} fall`
                     : glance === 'failed'
                       ? 'Prices didn’t load'
                       : 'Loading'}

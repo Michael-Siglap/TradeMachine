@@ -61,8 +61,10 @@ export interface Backtest extends Compared<number[]> {
   share: number
   /** Whether cash earned interest, which it only does in dollars. */
   interest: boolean
-  /** The first four are shares of days. Null if there were no such days. */
+  /** Warned to caught are shares of days. Null if there were no such days. */
   warnings: {
+    /** The level these were worked out for. */
+    limit: number
     warned: number
     after: number | null
     otherwise: number | null

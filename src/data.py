@@ -70,8 +70,9 @@ class Market:
 def load_market(symbol: str, refresh: bool = False) -> Market:
     """Return a market's prices, using the cached copy if it is recent.
 
-    If Yahoo cannot be reached, an older cached copy is returned with
-    ``stale`` set, so a bad connection does not take the app down.
+    If Yahoo cannot be reached, or suddenly doesn't know the symbol, an older
+    cached copy is returned with ``stale`` set, so that a bad connection or a
+    bad answer does not take the app down.
     """
     symbol = normalize_symbol(symbol)
     cached = _read_cache(symbol)
@@ -79,7 +80,7 @@ def load_market(symbol: str, refresh: bool = False) -> Market:
         return cached
     try:
         market = _fetch(symbol)
-    except YahooUnavailableError:
+    except (UnknownMarketError, YahooUnavailableError):
         if cached is None:
             raise
         return replace(cached, stale=True)

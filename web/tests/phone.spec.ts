@@ -38,3 +38,11 @@ test('nothing runs off the side, even with a long name', async ({ app }) => {
   await expect(app.picker).toHaveText('Berkshire Hathaway Inc. New Class B')
   expect(await app.overflow()).toBeLessThanOrEqual(0)
 })
+
+test('the headline takes three lines, without leaving a word on its own', async ({ app }) => {
+  await app.open()
+  const lines = await app.headline.evaluate(
+    (element) => element.getBoundingClientRect().height / parseFloat(getComputedStyle(element).fontSize),
+  )
+  expect(lines).toBeLessThan(3.5)
+})

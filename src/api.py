@@ -4,6 +4,8 @@ from __future__ import annotations
 
 import threading
 from collections import defaultdict
+from collections.abc import Iterator
+from contextlib import contextmanager
 from dataclasses import dataclass, replace
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
@@ -22,7 +24,7 @@ from src.backtest import (
     score_risk,
     summarize,
 )
-from src.cash import interest_for
+from src.cash import BILLS, interest_for
 from src.data import (
     CACHE_LIFETIME,
     MARKETS,
@@ -90,6 +92,23 @@ def _load(symbol: str) -> _Loaded:
         return _loaded[symbol]
 
 
+@contextmanager
+def _working_on(symbol: str) -> Iterator[_Loaded]:
+    """Load a market, and let no other request calculate with it meanwhile.
+
+    The page asks for several results at once. pandas prepares an index the
+    first time it is searched, and a second thread searching the same one before
+    that is finished gets an error or a wrong answer.
+    """
+    with _locks[normalize_symbol(symbol)]:
+        yield _load(symbol)
+
+
+def _interest(market: Market) -> pd.Series | None:
+    with _locks[BILLS]:  # Every market in dollars shares these rates.
+        return interest_for(market, _market)
+
+
 @app.exception_handler(MarketError)
 def _explain(_: Request, error: MarketError) -> JSONResponse:
     status = {UnknownMarketError: 404, YahooUnavailableError: 503}.get(type(error), 422)
@@ -155,9 +174,10 @@ def backtest(
     cost: float = Query(DEFAULT_COST, ge=0, le=0.05),
 ) -> JSONResponse:
     """How good the warnings were, and what acting on them would have made."""
-    loaded = _load(symbol)
-    interest = interest_for(loaded.market, _market)
-    result = run_backtest(loaded.forecast, limit, cost, interest)
+    with _working_on(symbol) as loaded:
+        interest = _interest(loaded.market)
+        result = run_backtest(loaded.forecast, limit, cost, interest)
+        warnings = check_warnings(loaded.forecast, limit)
     values = {
         "model": result.model,
         "same_share": result.same_share,
@@ -169,7 +189,7 @@ def backtest(
             "summary": {name: summarize(value) for name, value in values.items()},
             "share": result.share,
             "interest": interest is not None,
-            "warnings": check_warnings(loaded.forecast, limit),
+            "warnings": {"limit": limit, **warnings},
             "years": [
                 {"year": int(year), **row}
                 for year, row in by_year(result).round(4).to_dict("index").items()
@@ -189,12 +209,12 @@ def backtest(
 @app.get("/api/markets/{symbol:path}/paper")
 def paper(symbol: str) -> JSONResponse:
     """The calls saved as they were made, and what following them has made."""
-    loaded = _load(symbol)
-    forecast, symbol = loaded.forecast, normalize_symbol(symbol)
-    calls = read_calls(symbol)
-    interest = interest_for(loaded.market, _market)
-    account = follow_calls(forecast.close, calls, interest)
-    worst = forecast.worst.reindex(calls["day"])
+    symbol = normalize_symbol(symbol)
+    with _working_on(symbol) as loaded:
+        calls = read_calls(symbol)
+        interest = _interest(loaded.market)
+        account = follow_calls(loaded.forecast.close, calls, interest)
+        worst = loaded.forecast.worst.reindex(calls["day"])
     return JSONResponse(
         {
             "followed": is_followed(symbol),

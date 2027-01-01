@@ -1,5 +1,5 @@
 import type { Forecast } from './api'
-import { longDate, percent, points } from './format'
+import { longDate, percent, points, riskNear } from './format'
 
 interface Props {
   forecast: Forecast
@@ -33,7 +33,7 @@ export function Reasons({ forecast, day, limit }: Props) {
     <section className="sheet why">
       <div className="why-words">
         <h2>
-          Why {percent(risk)}
+          Why {riskNear(risk, limit)}
           {latest ? '?' : ` on ${longDate(forecast.dates[day])}?`}
         </h2>
         <p>
@@ -81,7 +81,7 @@ export function Reasons({ forecast, day, limit }: Props) {
             <span className="step-name">{latest ? 'Now' : 'That day'}</span>
             <span className="step-track">
               <i style={{ left: 0, width: at(risk) }} />
-              <b style={{ left: at(risk) }}>{percent(risk)}</b>
+              <b style={{ left: at(risk) }}>{riskNear(risk, limit)}</b>
             </span>
           </li>
         </ol>

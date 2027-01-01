@@ -1,5 +1,5 @@
 import type { Backtest, Forecast } from './api'
-import { longDate, percent } from './format'
+import { longDate, percent, share } from './format'
 import { Slider } from './Slider'
 import { LOWEST_LIMIT } from './Tape'
 
@@ -13,20 +13,12 @@ interface Props {
 
 /** Whether sharp falls really were more common after a warning. */
 export function Warnings({ forecast, found, limit, highestLimit, onLimit }: Props) {
-  const fall = percent(forecast.fall_size)
-  const since = longDate(forecast.dates[0])
-  const { warned, after, otherwise, caught, stretches, luck } = found
+  const { after, otherwise, caught, stretches, luck } = found
 
   return (
     <section className="sheet warnings">
-      <h2>{verdict(found, fall)}</h2>
-      <p className="lead">
-        {after === null
-          ? `The risk hasn’t reached ${percent(limit)} since ${since}.`
-          : otherwise === null
-            ? `The risk hasn’t been below ${percent(limit)} since ${since}. A warning that never stops says nothing.`
-            : `It has warned on ${percent(warned)} of days since ${since}. Within a month, a ${fall} fall followed ${percent(after)} of those, and ${percent(otherwise)} of the other days.`}
-      </p>
+      <h2>{verdict(found, forecast)}</h2>
+      <p className="lead">{evidence(found, forecast)}</p>
       {after !== null && otherwise !== null && (
         <div className="notes">
           {luck && compare(after, otherwise) !== 0 && (
@@ -36,10 +28,7 @@ export function Warnings({ forecast, found, limit, highestLimit, onLimit }: Prop
             </p>
           )}
           {caught !== null && caught < 0.5 && (
-            <p>
-              Most falls came without a warning. Only {percent(caught)} of the days with a fall
-              ahead had one.
-            </p>
+            <p>Most days with a fall ahead had no warning. Only {share(caught)} did.</p>
           )}
         </div>
       )}
@@ -72,13 +61,45 @@ export function Warnings({ forecast, found, limit, highestLimit, onLimit }: Prop
   )
 }
 
-function verdict({ after, otherwise }: Backtest['warnings'], fall: string) {
-  if (after === null) return 'At this level it has never warned.'
-  if (otherwise === null) return 'At this level it always warns.'
+type Found = Backtest['warnings']
+
+function verdict(found: Found, forecast: Forecast) {
+  const fall = percent(forecast.fall_size)
+  const { after, otherwise } = found
+  if (after === null) {
+    return changedLately(found, forecast)
+      ? 'At this level it has only just started warning.'
+      : 'At this level it has never warned.'
+  }
+  if (otherwise === null) {
+    return changedLately(found, forecast)
+      ? 'At this level it has only just stopped warning.'
+      : 'At this level it always warns.'
+  }
   const gap = compare(after, otherwise)
   if (gap === 0) return `${fall} falls were about as common without a warning.`
   return `${fall} falls were ${gap > 0 ? 'more' : 'less'} common after a warning.`
 }
+
+function evidence(found: Found, forecast: Forecast) {
+  const fall = percent(forecast.fall_size)
+  const since = longDate(forecast.dates[0])
+  const { warned, after, otherwise } = found
+  const level = percent(found.limit)
+  if (after !== null && otherwise !== null) {
+    return `It has warned on ${share(warned)} of days since ${since}. Within a month, a ${fall} fall followed ${share(after)} of those, and ${share(otherwise)} of the other days.`
+  }
+  if (changedLately(found, forecast)) {
+    return `The risk was never ${after === null ? `${level} or more` : `below ${level}`} until the past month, so it isn’t known yet what follows.`
+  }
+  return after === null
+    ? `The risk hasn’t reached ${level} since ${since}.`
+    : `The risk hasn’t been below ${level} since ${since}. A warning that never stops says nothing.`
+}
+
+/** Days whose month isn't over aren't counted, but they may be the first of their kind. */
+const changedLately = ({ limit, after }: Found, { risk }: Forecast) =>
+  risk.some((value) => (after === null ? value >= limit : value < limit))
 
 /** 0 when two rates are within a fifth of each other, which is close enough. */
 const compare = (after: number, otherwise: number) =>

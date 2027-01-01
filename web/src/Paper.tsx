@@ -1,7 +1,7 @@
 import { memo, useEffect, useState } from 'react'
 
 import { marketPath, useLatest, type PaperRecord } from './api'
-import { longDate, moment, money, percent, shortDate } from './format'
+import { longDate, moment, money, percent, riskNear, shortDate } from './format'
 import { Growth } from './Growth'
 
 const CHECK_AGAIN = 5000
@@ -125,7 +125,7 @@ export const Paper = memo(function Paper({ symbol, market }: Props) {
                   <tr key={call.day}>
                     <td>{shortDate(call.day)}</td>
                     <td className="saved">{moment(call.saved_at)}</td>
-                    <td>{percent(call.risk)}</td>
+                    <td>{riskNear(call.risk, limit)}</td>
                     <td>{call.own ? 'Own' : 'Cash'}</td>
                     <td>{whatFollowed(call.worst, call.fall_size)}</td>
                   </tr>

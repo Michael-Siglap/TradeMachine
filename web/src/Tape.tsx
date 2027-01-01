@@ -1,7 +1,7 @@
 import { useEffect, useRef, type KeyboardEvent, type PointerEvent, type RefObject } from 'react'
 
 import type { Forecast } from './api'
-import { percent, price, shortDate } from './format'
+import { percent, price, riskNear, shortDate } from './format'
 import { drawMountain, drawRisk, priceScale, shapeOf, type Shape } from './mountain'
 import { clamp, dateTicks, logTicks } from './scale'
 import { useSize } from './useSize'
@@ -113,7 +113,7 @@ export function Tape(props: Props) {
         aria-valuemin={from}
         aria-valuemax={close.length - 1}
         aria-valuenow={shown}
-        aria-valuetext={`${shortDate(dates[shown])}: price ${price(close[shown])}, risk ${percent(risk[shown])}, ${calm ? 'no warning' : 'warning'}`}
+        aria-valuetext={`${shortDate(dates[shown])}: price ${price(close[shown])}, risk ${riskNear(risk[shown], limit)}, ${calm ? 'no warning' : 'warning'}`}
         onKeyDown={onDayKey}
         onPointerMove={(event) => props.onPreview(dayAt(event))}
         onPointerDown={(event) => props.onPreview(dayAt(event))}

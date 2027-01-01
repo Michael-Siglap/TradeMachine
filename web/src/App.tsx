@@ -1,7 +1,7 @@
 import { useCallback, useDeferredValue, useEffect, useRef, useState } from 'react'
 
 import { getJson, marketPath, type Forecast, type MarketName } from './api'
-import { longDate, percent } from './format'
+import { longDate, percent, riskNear } from './format'
 import { MarketPicker } from './MarketPicker'
 import { Markets } from './Markets'
 import { Paper } from './Paper'
@@ -142,14 +142,12 @@ function Machine({ forecast, markets, loading, theme, onOpen }: MachineProps) {
       <section className="sheet call">
         <div className="headline">
           <h1>
-            <span>{percent(risk[day])} risk</span> <span>of a {percent(fall_size)} fall</span>
+            <span>{riskNear(risk[day], limit)} risk</span>{' '}
+            <span>of a {percent(fall_size)} fall</span> <span>in </span>
           </h1>
-          <div>
-            in{' '}
-            <MarketPicker markets={markets} onPick={onOpen}>
-              {market}
-            </MarketPicker>
-          </div>
+          <MarketPicker markets={markets} onPick={onOpen}>
+            {market}
+          </MarketPicker>
         </div>
         <p className="lead">
           <strong>{risk[day] < limit ? 'No warning.' : 'Warning.'}</strong>{' '}
@@ -243,8 +241,7 @@ function Machine({ forecast, markets, loading, theme, onOpen }: MachineProps) {
           </p>
           <p>
             <strong>Prices come from Yahoo Finance,</strong> adjusted for splits and dividends.
-            Index prices leave dividends out, so holding one would have done a little better than
-            shown.
+            Index prices leave dividends out, so holding one would have done better than shown.
           </p>
           <p>
             <strong>It can’t place trades.</strong> It looks only at prices, not at news or company
