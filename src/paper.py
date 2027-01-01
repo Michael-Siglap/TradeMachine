@@ -12,7 +12,8 @@ import csv
 import logging
 import time
 from dataclasses import dataclass
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
+from io import StringIO
 from pathlib import Path
 
 import pandas as pd
@@ -23,6 +24,7 @@ from src.data import (
     Market,
     MarketError,
     YahooUnavailableError,
+    last_closed_day,
     load_market,
     normalize_symbol,
 )
@@ -31,6 +33,8 @@ from src.model import Forecast, walk_forward
 # One file per market. Unlike data/, this can't be downloaded again.
 PAPER_DIR = Path(__file__).resolve().parents[1] / "paper"
 CHECK_EVERY = 60 * 60  # Seconds.
+# Prices older than this could hide a whole session, if the computer slept.
+OLDEST_PRICES = timedelta(minutes=10)
 
 # day: the last completed day the call is based on.
 # trade_after: the last day whose close could be known when it was saved. The
@@ -67,16 +71,22 @@ def save_todays_call(symbol: str) -> bool:
     return True
 
 
-def save_call(market: Market, forecast: Forecast) -> None:
+def save_call(
+    market: Market, forecast: Forecast, now: datetime | None = None
+) -> None:
     """Add the forecast's latest call to the end of the market's file."""
-    if market.closed_through is None:
-        # Its next close may have happened already, so this would be cheating.
-        raise ValueError("Only a call on freshly loaded prices can be saved.")
+    # What is already known is decided now, not when the prices were loaded,
+    # because the market may have closed in between.
+    now = now or datetime.now(timezone.utc)
+    if now - market.fetched_at > OLDEST_PRICES:
+        raise MarketError(
+            f"The prices for {market.symbol} are too old to save a call on."
+        )
     risk = float(forecast.risk.iloc[-1])
     row = {
         "day": forecast.risk.index[-1].date(),
-        "trade_after": market.closed_through,
-        "saved_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
+        "trade_after": last_closed_day(market, now),
+        "saved_at": now.isoformat(timespec="seconds"),
         "close": round(float(forecast.close.iloc[-1]), 6),
         "risk": round(risk, 4),
         "fall_size": forecast.fall_size,
@@ -94,12 +104,16 @@ def save_call(market: Market, forecast: Forecast) -> None:
 def read_calls(symbol: str) -> pd.DataFrame:
     """Every saved call, oldest first. Empty if there are none."""
     try:
-        calls = pd.read_csv(
-            _path(symbol), parse_dates=["day", "trade_after", "saved_at"]
-        )
+        lines = _path(symbol).read_text().splitlines()
     except FileNotFoundError:
         return pd.DataFrame(columns=COLUMNS)
-    # If two programs saved the same day at once, the first one counts.
+    # Two programs can save at once, so a file may have a second header or the
+    # same day twice. Skip extra headers, and let a day's first call count.
+    header = ",".join(COLUMNS)
+    text = "\n".join([header, *(line for line in lines if line != header)])
+    calls = pd.read_csv(
+        StringIO(text), parse_dates=["day", "trade_after", "saved_at"]
+    )
     return calls.drop_duplicates("day", keep="first", ignore_index=True)
 
 

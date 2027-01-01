@@ -1,5 +1,5 @@
 from dataclasses import replace
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 
 import numpy as np
 import pandas as pd
@@ -7,8 +7,15 @@ import pytest
 
 from src import paper
 from src.backtest import DEFAULT_COST, STARTING_MONEY, run_backtest
-from src.data import COLUMNS, Market, UnknownMarketError, YahooUnavailableError
+from src.data import (
+    COLUMNS,
+    Market,
+    MarketError,
+    UnknownMarketError,
+    YahooUnavailableError,
+)
 from src.model import walk_forward
+from tests.conftest import session_on
 
 
 def make_market(close: pd.Series, **changes) -> Market:
@@ -19,7 +26,7 @@ def make_market(close: pd.Series, **changes) -> Market:
         currency="USD",
         prices=close.to_frame().reindex(columns=COLUMNS),
         fetched_at=datetime.now(timezone.utc),
-        closed_through=close.index[-1].date(),
+        session=session_on(close.index[-1]),
     )
     return replace(market, **changes)
 
@@ -96,6 +103,15 @@ def test_if_a_day_is_saved_twice_at_once_the_first_call_counts():
     assert paper.read_calls("TEST")["own"].tolist() == [True]
 
 
+def test_two_programs_saving_a_first_call_at_once_leave_a_readable_file():
+    save_calls([True], days(1))
+    path = paper.PAPER_DIR / "TEST.csv"
+    path.write_text(path.read_text() * 2)  # Each wrote its own header.
+    calls = paper.read_calls("TEST")
+    assert len(calls) == 1
+    assert calls["risk"].dtype == float and calls["own"].dtype == bool
+
+
 def test_a_call_is_traded_at_the_first_close_after_it():
     close = pd.Series([100.0, 110, 121], days(3))
     save_calls([True], close.index[:1])
@@ -153,9 +169,22 @@ def test_old_prices_cannot_be_used_for_a_call(yahoo, close):
     yahoo["market"] = make_market(close, stale=True)
     with pytest.raises(YahooUnavailableError):
         paper.save_todays_call("TEST")
-    with pytest.raises(ValueError, match="freshly loaded"):
-        paper.save_call(make_market(close, closed_through=None), walk_forward(close))
+    market = make_market(close)
+    later = market.fetched_at + timedelta(hours=8)  # The computer slept.
+    with pytest.raises(MarketError, match="too old"):
+        paper.save_call(market, walk_forward(close), later)
     assert paper.read_calls("TEST").empty
+
+
+def test_a_market_closing_while_the_model_trains_counts_as_closed(close):
+    today = close.index[-1] + pd.offsets.BDay()
+    session = session_on(today)
+    loaded = session["end"] - pd.Timedelta(seconds=1)
+    market = make_market(close, session=session, fetched_at=loaded)
+    paper.save_call(market, walk_forward(close), loaded + pd.Timedelta(seconds=2))
+    call = paper.read_calls("TEST").iloc[0]
+    assert call.day == close.index[-1]
+    assert call.trade_after == today
 
 
 def test_a_market_is_followed_once_it_has_a_call(yahoo):

@@ -22,7 +22,7 @@ from src.data import (
     YahooUnavailableError,
 )
 from src.model import walk_forward
-from tests.conftest import make_prices
+from tests.conftest import make_prices, session_on
 
 LAST_DAY = "2026-12-31"
 DAYS = 3000
@@ -63,7 +63,9 @@ def save_made_up_calls(symbol: str, days_ago: list[int]) -> None:
     for ago in days_ago:
         day = market.prices.index[-1 - ago]
         paper.save_call(
-            replace(market, closed_through=day.date()),
+            replace(
+                market, prices=market.prices[:day], session=session_on(day)
+            ),
             replace(forecast, close=forecast.close[:day], risk=forecast.risk[:day]),
         )
 

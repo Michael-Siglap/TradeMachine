@@ -3,7 +3,9 @@
 from __future__ import annotations
 
 import json
+import os
 import re
+import threading
 from dataclasses import dataclass, replace
 from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
@@ -61,9 +63,8 @@ class Market:
     prices: pd.DataFrame
     fetched_at: datetime
     stale: bool = False  # True when Yahoo failed and an older copy was used.
-    # The last day whose closing price could be known by now, even if Yahoo
-    # hasn't published it yet. None for a saved copy, where it can't be told.
-    closed_through: date | None = None
+    # Yahoo's latest trading session, as its "start" and "end". Not cached.
+    session: dict | None = None
 
 
 def load_market(symbol: str, refresh: bool = False) -> Market:
@@ -112,22 +113,23 @@ def drop_unfinished_session(
     return prices.iloc[:-1] if still_open else prices
 
 
-def last_closed_day(
-    prices: pd.DataFrame, session: dict | None, kind: str, now: pd.Timestamp
-) -> date:
+def last_closed_day(market: Market, now: datetime) -> date:
     """Return the last day whose closing price could already be known.
 
-    That is usually the last day in ``prices``, which holds only completed
-    days. It is the day after if that session has ended but Yahoo is late.
+    That is usually the last day in the market's prices, which are all
+    completed days. It is a later day if that one has closed since the prices
+    were loaded, or if it has closed but Yahoo hasn't published its price.
     """
-    last = prices.index[-1].date()
-    if not session or session["start"].date() <= last:
-        return last
-    closes = session["end"]
-    if kind == "FUTURE":
+    last = market.prices.index[-1].date()
+    session = market.session
+    if not session:
+        # Nothing says when this market closes, so today may be over already.
+        return max(last, now.astimezone(timezone.utc).date())
+    day, closes = session["start"].date(), session["end"]
+    if market.kind == "FUTURE":
         # Yahoo says futures trade until midnight. In fact they stop at 17:00.
         closes = min(closes, session["start"].normalize() + pd.Timedelta(hours=17))
-    return session["start"].date() if now >= closes else last
+    return max(last, day) if now >= closes else last
 
 
 def _fetch(symbol: str) -> Market:
@@ -147,22 +149,20 @@ def _fetch(symbol: str) -> Market:
         ) from error
 
     session = (details.get("currentTradingPeriod") or {}).get("regular")
-    now = pd.Timestamp.now("UTC")
-    prices = drop_unfinished_session(prices, session, now)
+    prices = drop_unfinished_session(prices, session, pd.Timestamp.now("UTC"))
     prices = prices[COLUMNS].dropna(subset=["Close"])
     prices = prices[~prices.index.duplicated(keep="last")]
     # Keep the exchange's own calendar date and drop the clock time.
     prices.index = pd.DatetimeIndex(prices.index.date, name="Date")
-    kind = details.get("instrumentType") or ""
 
     return Market(
         symbol=symbol,
         name=MARKETS.get(symbol) or (details.get("shortName") or symbol).strip(),
-        kind=kind,
+        kind=details.get("instrumentType") or "",
         currency=details.get("currency") or "",
         prices=prices,
         fetched_at=datetime.now(timezone.utc),
-        closed_through=last_closed_day(prices, session, kind, now),
+        session=session,
     )
 
 
@@ -197,10 +197,12 @@ def _write_cache(market: Market) -> None:
         "fetched_at": market.fetched_at.isoformat(),
     }
     # Write then rename, so a crash never leaves a half-written file behind.
+    # The name is unique, as the paper trading thread may be saving this too.
+    writer = f"{os.getpid()}-{threading.get_ident()}"
     for suffix, text in (
         ("csv", market.prices.to_csv()),
         ("json", json.dumps(details, indent=2)),
     ):
-        partial = DATA_DIR / f"{market.symbol}.{suffix}.partial"
+        partial = DATA_DIR / f"{market.symbol}.{suffix}.{writer}.partial"
         partial.write_text(text)
         partial.replace(DATA_DIR / f"{market.symbol}.{suffix}")

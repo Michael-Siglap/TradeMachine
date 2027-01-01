@@ -16,6 +16,15 @@ def make_prices(days: int = 1700, seed: int = 7) -> pd.Series:
     return pd.Series(100 * np.exp(moves.cumsum()), index, name="Close")
 
 
+def session_on(day: pd.Timestamp) -> dict[str, pd.Timestamp]:
+    """A trading session from 9:30 to 16:00 in New York."""
+    midnight = pd.Timestamp(day.date(), tz="America/New_York")
+    return {
+        "start": midnight + pd.Timedelta(hours=9.5),
+        "end": midnight + pd.Timedelta(hours=16),
+    }
+
+
 @pytest.fixture(autouse=True)
 def temporary_paper_record(tmp_path, monkeypatch):
     """Keep every test away from the real record, which can't be replaced."""

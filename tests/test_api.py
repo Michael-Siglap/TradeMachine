@@ -7,6 +7,7 @@ from src import api, paper
 from src.backtest import DEFAULT_LIMIT, run_backtest
 from src.data import COLUMNS, Market, UnknownMarketError, YahooUnavailableError
 from src.model import walk_forward
+from tests.conftest import session_on
 
 
 @pytest.fixture
@@ -77,14 +78,15 @@ def test_paper_trading_lists_the_saved_calls(client, close):
 
     earlier = close.iloc[:-30]
     prices = earlier.to_frame().reindex(columns=COLUMNS)
-    now, day = datetime.now(timezone.utc), earlier.index[-1].date()
-    market = Market("TEST", "Test", "INDEX", "USD", prices, now, False, day)
+    now, day = datetime.now(timezone.utc), earlier.index[-1]
+    session = session_on(day)
+    market = Market("TEST", "Test", "INDEX", "USD", prices, now, False, session)
     paper.save_call(market, walk_forward(earlier))
 
     body = client.get("/api/markets/test/paper").json()
     assert body["followed"] and len(body["calls"]) == 1
     call = body["calls"][0]
-    assert call["day"] == body["dates"][0] == str(day)
+    assert call["day"] == body["dates"][0] == str(day.date())
     month = close.iloc[-30:-9]  # The 21 days after the call.
     assert call["worst"] == pytest.approx(month.min() / earlier.iloc[-1] - 1, abs=1e-3)
     assert len(body["dates"]) == len(body["model"]) == len(body["holding"]) == 31
