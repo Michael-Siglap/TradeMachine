@@ -118,8 +118,12 @@ def read_calls(symbol: str) -> pd.DataFrame:
     return calls.drop_duplicates("day", keep="first", ignore_index=True)
 
 
-def follow_calls(close: pd.Series, calls: pd.DataFrame) -> Account | None:
+def follow_calls(
+    close: pd.Series, calls: pd.DataFrame, interest: pd.Series | None = None
+) -> Account | None:
     """Trade the saved calls on the prices that came after them.
+
+    ``interest`` is what cash earned over the day ending at each close.
 
     The prices are today's version of history. Yahoo rescales old prices
     after a split or a dividend, and only their changes matter here.
@@ -143,7 +147,8 @@ def follow_calls(close: pd.Series, calls: pd.DataFrame) -> Account | None:
     # The latest day is left out, since its call may be about to be saved.
     past = close.index[:-1]
     missed = (past > calls["day"].iloc[0]) & ~past.isin(calls["day"])
-    return Account(follow(close, wanted, DEFAULT_COST), int(missed.sum()))
+    result = follow(close, wanted, DEFAULT_COST, interest)
+    return Account(result, int(missed.sum()))
 
 
 def followed() -> list[str]:

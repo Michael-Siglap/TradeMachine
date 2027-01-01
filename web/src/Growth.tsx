@@ -1,13 +1,20 @@
 import { memo, useState, type PointerEvent } from 'react'
 
-import type { Backtest } from './api'
 import { money, shortDate, shortMoney } from './format'
 import { clamp, dateTicks, roundTicks } from './scale'
 import { useSize } from './useSize'
 
+interface Line {
+  name: string
+  look: 'thick' | 'pale' | 'thin'
+  /** What $10,000 had become by each date. */
+  values: number[]
+}
+
 interface Props {
   dates: string[]
-  backtest: Pick<Backtest, 'model' | 'holding'>
+  /** The most important one first. */
+  lines: Line[]
   /** Start the axis just below the lowest value, for a short record. */
   zoom?: boolean
 }
@@ -16,39 +23,34 @@ const BOTTOM = 32
 const TOP = 12
 const LABEL_GAP = 46 // Two end labels closer than this would touch.
 
-/** $10,000 over time: following the model, next to simply holding. */
-export const Growth = memo(function Growth({ dates, backtest, zoom }: Props) {
+/** $10,000 over time, for each way of investing it. */
+export const Growth = memo(function Growth({ dates, lines, zoom }: Props) {
   const [box, { width, height }] = useSize<HTMLDivElement>()
   const [hovered, setHovered] = useState<number | null>(null)
-  const { model, holding } = backtest
-  const days = model.length
+  const last = dates.length - 1
   const left = zoom ? 72 : 52 // Zoomed in, the labels need every digit.
-  const right = width < 560 ? 0 : 128
+  const right = width < 560 ? 0 : 136
   const plotWidth = Math.max(1, width - left - right)
   const plotHeight = Math.max(1, height - TOP - BOTTOM)
 
-  const top = Math.max(...model, ...holding) * (zoom ? 1.005 : 1.02)
-  const low = zoom ? Math.min(...model, ...holding) * 0.995 : 0
-  const x = (day: number) => left + (day / (days - 1)) * plotWidth
+  const top = Math.max(...lines.map(({ values }) => Math.max(...values))) * (zoom ? 1.005 : 1.02)
+  const low = zoom ? Math.min(...lines.map(({ values }) => Math.min(...values))) * 0.995 : 0
+  const x = (day: number) => left + (day / last) * plotWidth
   const y = (value: number) => TOP + (1 - (value - low) / (top - low)) * plotHeight
-  const line = (values: number[]) => {
-    const stride = Math.max(1, Math.floor(days / plotWidth))
+  const draw = (values: number[]) => {
+    const stride = Math.max(1, Math.floor(values.length / plotWidth))
     let path = ''
-    for (let day = 0; day < days; day += stride) path += `${path ? 'L' : 'M'}${x(day).toFixed(1)},${y(values[day]).toFixed(1)}`
-    return `${path}L${x(days - 1)},${y(values[days - 1])}`
+    for (let day = 0; day < last; day += stride) {
+      path += `${path ? 'L' : 'M'}${x(day).toFixed(1)},${y(values[day]).toFixed(1)}`
+    }
+    return `${path}L${x(last)},${y(values[last])}`
   }
 
-  const last = days - 1
-  const ends = [
-    { name: 'Just holding', value: holding[last], at: y(holding[last]) },
-    { name: 'The model', value: model[last], at: y(model[last]) },
-  ]
-  const [upper, lower] = ends[0].at <= ends[1].at ? ends : [ends[1], ends[0]]
-  const push = Math.max(0, LABEL_GAP - (lower.at - upper.at)) / 2
-  const labels = [
-    { ...upper, label: clamp(upper.at - push, 18, height) },
-    { ...lower, label: Math.min(lower.at + push, TOP + plotHeight - 8) },
-  ]
+  const ends = spread(
+    lines.map(({ name, values }) => ({ name, value: values[last], at: y(values[last]) })),
+    18,
+    TOP + plotHeight - 8,
+  )
 
   const onMove = (event: PointerEvent<SVGSVGElement>) => {
     const along = (event.clientX - event.currentTarget.getBoundingClientRect().left - left) / plotWidth
@@ -58,8 +60,11 @@ export const Growth = memo(function Growth({ dates, backtest, zoom }: Props) {
   return (
     <figure className="growth">
       <figcaption className="legend">
-        <span className="key thick">The model</span>
-        <span className="key thin">Just holding</span>
+        {lines.map(({ name, look }) => (
+          <span className={`key ${look}`} key={name}>
+            {name}
+          </span>
+        ))}
       </figcaption>
       <div className="growth-plot" ref={box}>
         {width > 0 && (
@@ -67,7 +72,7 @@ export const Growth = memo(function Growth({ dates, backtest, zoom }: Props) {
             width={width}
             height={height}
             role="img"
-            aria-label={`$10,000 became ${money(model[last])} following the model and ${money(holding[last])} just holding.`}
+            aria-label={`What $10,000 became. ${lines.map(({ name, values }) => `${name}: ${money(values[last])}.`).join(' ')}`}
             onPointerMove={onMove}
             onPointerDown={onMove}
             onPointerLeave={() => setHovered(null)}
@@ -85,10 +90,11 @@ export const Growth = memo(function Growth({ dates, backtest, zoom }: Props) {
                 {tick.label}
               </text>
             ))}
-            <path className="holding" d={line(holding)} />
-            <path className="model" d={line(model)} />
+            {lines.toReversed().map(({ name, look, values }) => (
+              <path className={look} key={name} d={draw(values)} />
+            ))}
             {right > 0 &&
-              labels.map((end) => (
+              ends.map((end) => (
                 <g key={end.name}>
                   <path
                     className="leader"
@@ -105,27 +111,38 @@ export const Growth = memo(function Growth({ dates, backtest, zoom }: Props) {
             {hovered !== null && (
               <g>
                 <line className="cross" x1={x(hovered)} x2={x(hovered)} y1={TOP} y2={TOP + plotHeight} />
-                <circle r="5" cx={x(hovered)} cy={y(holding[hovered])} />
-                <circle r="5" cx={x(hovered)} cy={y(model[hovered])} />
+                {lines.map(({ name, values }) => (
+                  <circle r="5" key={name} cx={x(hovered)} cy={y(values[hovered])} />
+                ))}
               </g>
             )}
           </svg>
         )}
         {hovered !== null && (
-          <div
-            className={hovered > days / 2 ? 'tip before' : 'tip'}
-            style={{ left: x(hovered) }}
-          >
+          <div className={hovered > last / 2 ? 'tip before' : 'tip'} style={{ left: x(hovered) }}>
             <p>{shortDate(dates[hovered])}</p>
-            <p className="key thick">
-              <strong>{money(model[hovered])}</strong> The model
-            </p>
-            <p className="key thin">
-              <strong>{money(holding[hovered])}</strong> Just holding
-            </p>
+            {lines.map(({ name, look, values }) => (
+              <p className={`key ${look}`} key={name}>
+                <strong>{money(values[hovered])}</strong> {name}
+              </p>
+            ))}
           </div>
         )}
       </div>
     </figure>
   )
 })
+
+/** Move labels apart until none of them touch, and keep them inside the chart. */
+function spread<T extends { at: number }>(ends: T[], low: number, high: number) {
+  const labels = ends.toSorted((a, b) => a.at - b.at).map((end) => ({ ...end, label: end.at }))
+  // Lay them out downwards, then push back up whatever ran off the bottom.
+  labels.forEach((label, i) => {
+    label.label = Math.max(label.at, i ? labels[i - 1].label + LABEL_GAP : low)
+  })
+  for (let i = labels.length - 1; i >= 0; i--) {
+    const below = i < labels.length - 1 ? labels[i + 1].label - LABEL_GAP : high
+    labels[i].label = Math.min(labels[i].label, below)
+  }
+  return labels
+}

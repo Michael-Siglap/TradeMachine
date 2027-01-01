@@ -157,8 +157,8 @@ def resampled_gain(
 def trading(results: dict[str, dict[str, Forecast]], period: str) -> pd.DataFrame:
     """Follow each design, next to always owning the same share of the market.
 
-    Unlike in the app, cash earns the three-month Treasury bill rate here. It
-    was about 4% in the 1990s, too much to leave out.
+    Cash earns the three-month Treasury bill rate. It was about 4% in the
+    1990s, too much to leave out.
     """
     rates = download("^IRX")[: PERIODS[period][-1]] / 100 / YEAR
     rows = []

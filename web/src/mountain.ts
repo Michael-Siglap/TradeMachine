@@ -1,6 +1,6 @@
 /**
- * Draws a price history as a mountain: solid where the model owned the market,
- * hollow where it sat in cash. Everything is worked out per pixel column, so
+ * Draws a price history as a mountain: solid where the model was calm, hollow
+ * where it gave a warning. Everything is worked out per pixel column, so
  * any two mountains can morph into each other.
  */
 
@@ -8,8 +8,8 @@
 export interface Shape {
   /** Height of the price. */
   height: Float32Array
-  /** Share of the days in this column when the model wanted to own it. */
-  owned: Float32Array
+  /** Share of the days in this column without a warning. */
+  calm: Float32Array
   /** Height of the risk. */
   risk: Float32Array
 }
@@ -51,7 +51,7 @@ export function shapeOf(
   const perColumn = (close.length - from) / columns
   const shape = {
     height: new Float32Array(columns),
-    owned: new Float32Array(columns),
+    calm: new Float32Array(columns),
     risk: new Float32Array(columns),
   }
   for (let column = 0; column < columns; column++) {
@@ -61,16 +61,16 @@ export function shapeOf(
       const last = Math.min(close.length, Math.max(first + 1, Math.floor(start + perColumn)))
       let price = 0
       let odds = 0
-      let owned = 0
+      let calm = 0
       for (let day = first; day < last; day++) {
         price += close[day]
         odds += risk[day]
-        owned += risk[day] < limit ? 1 : 0
+        calm += risk[day] < limit ? 1 : 0
       }
       const days = last - first
       shape.height[column] = scale.heightOf(price / days)
       shape.risk[column] = odds / days / riskTop
-      shape.owned[column] = owned / days
+      shape.calm[column] = calm / days
     } else {
       // Zoomed in: join the days with straight lines between their centres.
       const at = Math.min(close.length - 1, Math.max(from, start - 0.5))
@@ -79,7 +79,7 @@ export function shapeOf(
       const part = at - day
       shape.height[column] = scale.heightOf(close[day] + (close[next] - close[day]) * part)
       shape.risk[column] = (risk[day] + (risk[next] - risk[day]) * part) / riskTop
-      shape.owned[column] = risk[Math.min(close.length - 1, Math.floor(start))] < limit ? 1 : 0
+      shape.calm[column] = risk[Math.min(close.length - 1, Math.floor(start))] < limit ? 1 : 0
     }
   }
   return shape
@@ -90,7 +90,7 @@ export function drawMountain(canvas: HTMLCanvasElement, shape: Shape, line: numb
   const { width, height } = canvas
   for (let x = 0; x < width; x++) {
     const tall = shape.height[x] * height
-    context.globalAlpha = HOLLOW + (1 - HOLLOW) * shape.owned[x]
+    context.globalAlpha = HOLLOW + (1 - HOLLOW) * shape.calm[x]
     context.fillRect(x, height - tall, 1, tall)
   }
   context.globalAlpha = 1

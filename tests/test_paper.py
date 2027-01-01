@@ -97,6 +97,16 @@ def test_saving_every_day_gives_the_same_result_as_the_backtest(yahoo, close):
     assert account.missed == 0
 
 
+def test_a_paper_account_earns_interest_on_its_cash():
+    close = pd.Series([100.0, 100, 100, 100], days(4))
+    save_calls([False], close.index[:1])
+    interest = pd.Series([0.5, 0.01, 0.02, 0.03], close.index)
+    account = paper.follow_calls(close, paper.read_calls("TEST"), interest)
+    # It opens at the first close, so that day's interest isn't its own.
+    earned = STARTING_MONEY * 1.01 * 1.02 * 1.03
+    assert account.result.model.iloc[-1] == pytest.approx(earned)
+
+
 def test_if_a_day_is_saved_twice_at_once_the_first_call_counts():
     day = days(1)[0]
     save_calls([True, False], pd.DatetimeIndex([day, day]))

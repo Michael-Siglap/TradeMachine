@@ -6,7 +6,7 @@ test('pointing at the chart shows that day, and leaving returns to the latest', 
   await app.expectLatest(forecast)
 
   await app.pointAt(0.5)
-  await expect(app.headline).toContainText('The model was')
+  await expect(app.lead).toContainText('That was for')
   const day = await app.dayShown()
   expect(Math.abs(day - forecast.dates.length / 2)).toBeLessThan(3)
   await app.expectDay(forecast, day)
@@ -37,7 +37,7 @@ test('zooming in lets go of a day that is no longer on the chart', async ({ app,
   await page.mouse.down()
   await page.mouse.up()
   await app.pointAway()
-  await expect(app.headline).toContainText('The model was')
+  await expect(app.lead).toContainText('That was for')
 
   await page.getByText('1 year', { exact: true }).click()
   await app.expectLatest(forecast)
@@ -83,4 +83,12 @@ test('the theme button repaints the chart and is remembered', async ({ app, page
   await expect.poll(ink).toBeGreaterThan(180)
   await page.reload()
   await expect(page.getByRole('button', { name: 'Use light colours' })).toBeVisible()
+})
+
+test('nothing runs off the side at any width', async ({ app, page }) => {
+  await app.open()
+  for (const width of [360, 600, 780, 900, 1100, 1281, 1600]) {
+    await page.setViewportSize({ width, height: 900 })
+    await expect.poll(() => app.overflow(), { message: `${width} wide` }).toBeLessThanOrEqual(0)
+  }
 })

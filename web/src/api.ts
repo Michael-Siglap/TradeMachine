@@ -23,6 +23,8 @@ export interface Forecast extends MarketName {
   dates: string[]
   close: number[]
   risk: number[]
+  /** How often a fall that big had followed, as known that day. */
+  usual: number[]
   starting: number[]
   /** Lowest close of the following month, or null while it unfolds. */
   worst: (number | null)[]
@@ -46,11 +48,32 @@ interface Summary {
   worst_drop: number
 }
 
-export interface Backtest {
-  model: number[]
-  holding: number[]
-  summary: { model: Summary; holding: Summary; time_in: number }
-  years: { year: number; model: number; holding: number }[]
+/** One value for following the model, and for two ways of ignoring it. */
+interface Compared<T> {
+  model: T
+  /** Always keeping the share in the market that the model had on average. */
+  same_share: T
+  holding: T
+}
+
+export interface Backtest extends Compared<number[]> {
+  summary: Compared<Summary>
+  share: number
+  /** Whether cash earned interest, which it only does in dollars. */
+  interest: boolean
+  /** The first four are shares of days. Null if there were no such days. */
+  warnings: {
+    warned: number
+    after: number | null
+    otherwise: number | null
+    /** Of the days before a fall, how many had a warning. */
+    caught: number | null
+    /** How many separate runs of days the warnings came in. */
+    stretches: number
+    /** Whether the gap between after and otherwise could be chance. */
+    luck: boolean | null
+  }
+  years: (Compared<number> & { year: number })[]
   trades: { bought: string; sold: string | null; gain: number }[]
 }
 

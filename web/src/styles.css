@@ -1,6 +1,6 @@
 /*
- * One ink on coloured paper, like the white, canary, pink and goldenrod copies
- * of an old trading slip. Each sheet sets its --paper and --ink, and everything inside
+ * One ink on coloured paper, like the white, canary, pink, green and goldenrod
+ * copies of an old trading slip. Each sheet sets its --paper and --ink, and everything inside
  * uses only those two. In the dark, the paper turns carbon blue and the
  * colours move into the ink.
  */
@@ -101,9 +101,14 @@ a {
   --ink: light-dark(var(--blue), #ffe773);
 }
 
-.record {
+.warnings {
   --paper: light-dark(#ffc6d7, var(--carbon));
   --ink: light-dark(var(--blue), #ffbdd1);
+}
+
+.money {
+  --paper: light-dark(#b4ebc6, var(--carbon));
+  --ink: light-dark(var(--blue), #a5ecbd);
 }
 
 .paper {
@@ -191,6 +196,7 @@ a {
 .headline h1 {
   font: inherit;
   font-stretch: inherit;
+  font-variant-numeric: tabular-nums; /* Holds still while scrubbing. */
 }
 
 .waiting {
@@ -404,9 +410,14 @@ a {
   }
 
   &.thick::before,
+  &.pale::before,
   &.thin::before {
     height: 0;
     border-top: 4px solid var(--ink);
+  }
+
+  &.pale::before {
+    border-color: color-mix(in oklab, var(--ink) 55%, var(--paper));
   }
 
   &.thin::before {
@@ -718,15 +729,16 @@ a {
   background: color-mix(in oklab, var(--ink) 48%, var(--paper));
 }
 
-/* Track record */
+/* Its warnings, and the money */
 
-.record > .lead {
+.warnings > .lead,
+.money > .lead {
   margin-top: 1.5rem;
 }
 
 .settings {
   display: grid;
-  grid-template-columns: minmax(0, 22rem) minmax(0, 16rem) minmax(0, 1fr);
+  grid-template-columns: minmax(0, 22rem) minmax(0, 1fr);
   align-items: end;
   gap: 1.5rem clamp(1.5rem, 4vw, 4rem);
   margin-block: clamp(2.5rem, 5vw, 4rem) 2.5rem;
@@ -788,7 +800,7 @@ a {
 
 .results {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 23rem);
+  grid-template-columns: minmax(0, 1fr) minmax(0, 29rem);
   align-items: center;
   gap: 2.5rem clamp(2rem, 5vw, 5rem);
   margin-bottom: 2.5rem;
@@ -831,11 +843,16 @@ a {
     stroke-linejoin: round;
   }
 
-  .model {
+  .thick {
     stroke-width: 4;
   }
 
-  .holding {
+  .pale {
+    stroke: color-mix(in oklab, var(--ink) 55%, var(--paper));
+    stroke-width: 3;
+  }
+
+  .thin {
     stroke-width: 1.5;
   }
 
@@ -878,6 +895,10 @@ a {
     &::before {
       border-color: var(--paper);
     }
+
+    &.pale::before {
+      border-color: color-mix(in oklab, var(--paper) 55%, var(--ink));
+    }
   }
 }
 
@@ -905,6 +926,10 @@ table {
   tbody tr {
     border-top: 1px solid var(--faint);
   }
+}
+
+.compare :is(th, td) + :is(th, td) {
+  padding-left: 1rem;
 }
 
 .compare tbody td {
@@ -992,7 +1017,7 @@ summary {
   }
 }
 
-.paper-notes {
+.notes {
   display: grid;
   gap: 0.5rem;
   max-width: 58ch;
@@ -1144,15 +1169,13 @@ summary {
 
 /* Smaller screens */
 
+@media (max-width: 80rem) {
+  .limit-handle span {
+    display: none; /* The words no longer fit beside the chart. */
+  }
+}
+
 @media (max-width: 75rem) {
-  .settings {
-    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-  }
-
-  .caution {
-    grid-column: 1 / -1;
-  }
-
   .results,
   .paper-book,
   .why {
@@ -1167,7 +1190,7 @@ summary {
   }
 
   .headline h1 span {
-    display: block; /* Always three lines, whatever the model is doing. */
+    display: block; /* Always three lines, whatever the risk is. */
   }
 
   .call {
@@ -1182,7 +1205,11 @@ summary {
     flex-basis: 15rem;
   }
 
-  .limit-handle span,
+  .limit-handle {
+    left: 0.5rem;
+    padding-inline: 0.625rem 0.5rem;
+  }
+
   .paper-book .saved {
     display: none;
   }

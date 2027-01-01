@@ -14,6 +14,7 @@ import pandas as pd
 import uvicorn
 
 from src import api, paper
+from src.cash import BILLS
 from src.data import (
     COLUMNS,
     MARKETS,
@@ -40,11 +41,13 @@ def load_made_up_market(symbol: str) -> Market:
     seed = 2 + list(MARKETS).index(symbol) if symbol in MARKETS else 1
     close = make_prices(days, seed)
     close.index = pd.bdate_range(end=LAST_DAY, periods=days, name="Date")
+    if symbol == BILLS:
+        close[:] = 4.0  # Percent a year.
     market = Market(
         symbol=symbol,
         name=MARKETS.get(symbol, symbol),
         kind="INDEX" if symbol.startswith("^") else "EQUITY",
-        currency="USD",
+        currency="JPY" if symbol == "^N225" else "USD",
         prices=close.to_frame().reindex(columns=COLUMNS),
         fetched_at=datetime.now(timezone.utc),
     )

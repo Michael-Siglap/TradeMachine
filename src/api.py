@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import threading
 from collections import defaultdict
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
@@ -17,10 +17,12 @@ from src.backtest import (
     DEFAULT_COST,
     DEFAULT_LIMIT,
     by_year,
+    check_warnings,
     run_backtest,
     score_risk,
     summarize,
 )
+from src.cash import interest_for
 from src.data import (
     CACHE_LIFETIME,
     MARKETS,
@@ -45,32 +47,45 @@ app = FastAPI(title="TradeMachine")
 class _Loaded:
     market: Market
     forecast: Forecast
-    check_again: datetime
 
 
+_markets: dict[str, tuple[Market, datetime]] = {}  # With when to check again.
 _loaded: dict[str, _Loaded] = {}
-_locks: defaultdict[str, threading.Lock] = defaultdict(threading.Lock)
+_locks: defaultdict[str, threading.RLock] = defaultdict(threading.RLock)
+
+
+def _market(symbol: str) -> Market:
+    """Return a market's prices, reusing the ones in memory if fresh."""
+    symbol = normalize_symbol(symbol)
+    with _locks[symbol]:
+        now = datetime.now(timezone.utc)
+        known, check_again = _markets.get(symbol, (None, now))
+        if known and now < check_again:
+            return known
+        market = load_market(symbol)
+        if known and known.prices.equals(market.prices):
+            market = replace(market, prices=known.prices)
+        wait = RETRY_YAHOO_AFTER if market.stale else CACHE_LIFETIME
+        _markets[symbol] = market, now + wait
+        return market
 
 
 def _load(symbol: str) -> _Loaded:
-    """Return a market and its forecast, reusing the one in memory if fresh.
+    """Return a market and its forecast, training only when prices change.
 
     The lock means two requests for the same market train the model once.
     """
     symbol = normalize_symbol(symbol)
     with _locks[symbol]:
-        now = datetime.now(timezone.utc)
-        known = _loaded.get(symbol)
-        if known and now < known.check_again:
+        market, known = _market(symbol), _loaded.get(symbol)
+        if known and known.market is market:
             return known
-        market = load_market(symbol)
-        unchanged = known and known.market.prices.equals(market.prices)
+        unchanged = known and known.market.prices is market.prices
         _loaded[symbol] = _Loaded(
             market=market,
             forecast=(
                 known.forecast if unchanged else walk_forward(market.prices["Close"])
             ),
-            check_again=now + (RETRY_YAHOO_AFTER if market.stale else CACHE_LIFETIME),
         )
         return _loaded[symbol]
 
@@ -116,6 +131,7 @@ def forecast(symbol: str) -> JSONResponse:
             "dates": _days(result.close.index),
             "close": _numbers(result.close, 6),
             "risk": _numbers(result.risk),
+            "usual": _numbers(result.usual),
             "starting": _numbers(result.starting),
             "worst": _numbers(result.worst),
             "signals": [
@@ -138,17 +154,22 @@ def backtest(
     limit: float = Query(DEFAULT_LIMIT, ge=0, le=1),
     cost: float = Query(DEFAULT_COST, ge=0, le=0.05),
 ) -> JSONResponse:
-    """What following the model would have made, next to simply holding."""
-    result = run_backtest(_load(symbol).forecast, limit, cost)
+    """How good the warnings were, and what acting on them would have made."""
+    loaded = _load(symbol)
+    interest = interest_for(loaded.market, _market)
+    result = run_backtest(loaded.forecast, limit, cost, interest)
+    values = {
+        "model": result.model,
+        "same_share": result.same_share,
+        "holding": result.holding,
+    }
     return JSONResponse(
         {
-            "model": _numbers(result.model, 2),
-            "holding": _numbers(result.holding, 2),
-            "summary": {
-                "model": summarize(result.model),
-                "holding": summarize(result.holding),
-                "time_in": float(result.held.mean()),
-            },
+            **{name: _numbers(value, 2) for name, value in values.items()},
+            "summary": {name: summarize(value) for name, value in values.items()},
+            "share": result.share,
+            "interest": interest is not None,
+            "warnings": check_warnings(loaded.forecast, limit),
             "years": [
                 {"year": int(year), **row}
                 for year, row in by_year(result).round(4).to_dict("index").items()
@@ -168,10 +189,11 @@ def backtest(
 @app.get("/api/markets/{symbol:path}/paper")
 def paper(symbol: str) -> JSONResponse:
     """The calls saved as they were made, and what following them has made."""
-    forecast = _load(symbol).forecast
-    symbol = normalize_symbol(symbol)
+    loaded = _load(symbol)
+    forecast, symbol = loaded.forecast, normalize_symbol(symbol)
     calls = read_calls(symbol)
-    account = follow_calls(forecast.close, calls)
+    interest = interest_for(loaded.market, _market)
+    account = follow_calls(forecast.close, calls, interest)
     worst = forecast.worst.reindex(calls["day"])
     return JSONResponse(
         {

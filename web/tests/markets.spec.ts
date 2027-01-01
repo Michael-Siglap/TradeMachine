@@ -20,7 +20,7 @@ for (const [how, lookBack] of waysToLookBack) {
     const bitcoin = await app.forecast('BTC-USD')
     await app.open()
     await lookBack(app)
-    await expect(app.headline).toContainText('The model was')
+    await expect(app.lead).toContainText('That was for')
     expect(await app.dayShown()).toBeGreaterThan(bitcoin.dates.length)
 
     await app.look('bitcoin')
@@ -53,7 +53,7 @@ test('going back while pointing at the growth chart works', async ({ app, page }
   await app.open('BTC-USD')
   await app.look('s&p')
   await expect(app.picker).toHaveText('the S&P 500')
-  await page.locator('.record .growth-plot svg').hover()
+  await page.locator('.money .growth-plot svg').hover()
   await expect(page.locator('.tip')).toBeVisible()
   await page.goBack()
   await app.expectLatest(await app.forecast('BTC-USD'))
@@ -62,7 +62,7 @@ test('going back while pointing at the growth chart works', async ({ app, page }
 test('the list at the bottom opens a market at the top of the page', async ({ app, page }) => {
   await app.open()
   const list = page.locator('.others')
-  await expect(list.getByText(/^(In|Out), with a/)).toHaveCount(8)
+  await expect(list.getByText(/^(No warning|Warning): \d+% risk of a \d+% fall$/)).toHaveCount(8)
   await list.getByRole('button', { name: /Gold/ }).click()
   await expect(app.picker).toHaveText('Gold')
   await expect.poll(() => page.evaluate(() => scrollY)).toBe(0)

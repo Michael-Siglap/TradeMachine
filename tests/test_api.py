@@ -1,29 +1,41 @@
+from dataclasses import replace
 from datetime import datetime, timezone
 
+import pandas as pd
 import pytest
 from fastapi.testclient import TestClient
 
 from src import api, paper
-from src.backtest import DEFAULT_LIMIT, run_backtest
+from src.backtest import DEFAULT_LIMIT, check_warnings, run_backtest
+from src.cash import BILLS, daily_interest
 from src.data import COLUMNS, Market, UnknownMarketError, YahooUnavailableError
 from src.model import walk_forward
 from tests.conftest import session_on
 
 
 @pytest.fixture
-def client(close, monkeypatch):
+def bills(close) -> pd.Series:
+    return pd.Series(4.0, close.index, name="Close")
+
+
+@pytest.fixture
+def client(close, bills, monkeypatch):
     def load(symbol):
         if symbol == "NOPE":
             raise UnknownMarketError("No such market.")
         if symbol == "DOWN":
             raise YahooUnavailableError("Yahoo is down.")
-        prices = close.to_frame().reindex(columns=COLUMNS)
+        values = bills if symbol == BILLS else close
+        prices = values.to_frame().reindex(columns=COLUMNS)
         if symbol == "NEW":
             prices = prices.iloc[:300]
-        return Market(symbol, "Test", "INDEX", "USD", prices, datetime.now(timezone.utc))
+        currency = "JPY" if symbol == "YEN" else "USD"
+        now = datetime.now(timezone.utc)
+        return Market(symbol, "Test", "INDEX", currency, prices, now)
 
     monkeypatch.setattr(api, "load_market", load)
     monkeypatch.setattr(api, "_loaded", {})
+    monkeypatch.setattr(api, "_markets", {})
     return TestClient(api.app)
 
 
@@ -31,7 +43,7 @@ def test_forecast_lines_up_by_day(client, close):
     body = client.get("/api/markets/test/forecast").json()
     days = len(body["dates"])
     assert body["dates"][-1] == str(close.index[-1].date())
-    for key in ("close", "risk", "starting", "worst"):
+    for key in ("close", "risk", "usual", "starting", "worst"):
         assert len(body[key]) == days
     assert body["worst"][-1] is None
     for day in (0, days // 2, -1):
@@ -39,13 +51,26 @@ def test_forecast_lines_up_by_day(client, close):
         assert body["starting"][day] + pushes == pytest.approx(body["risk"][day], abs=1e-3)
 
 
-def test_backtest_matches_the_python_result(client, close):
-    body = client.get("/api/markets/TEST/backtest").json()
-    expected = run_backtest(walk_forward(close))
-    assert body["model"][-1] == pytest.approx(expected.model.iloc[-1], abs=0.01)
+@pytest.mark.parametrize(("symbol", "earns"), [("TEST", True), ("YEN", False)])
+def test_backtest_matches_the_python_result(client, close, bills, symbol, earns):
+    body = client.get(f"/api/markets/{symbol}/backtest").json()
+    forecast = walk_forward(close)
+    interest = daily_interest(bills, close.index) if earns else None
+    expected = run_backtest(forecast, interest=interest)
+    for name in ("model", "same_share", "holding"):
+        value = getattr(expected, name).iloc[-1]
+        assert body[name][-1] == pytest.approx(value, abs=0.01)
+        assert body["summary"][name]["final"] == pytest.approx(value)
     assert len(body["trades"]) == len(expected.trades)
-    never = client.get("/api/markets/TEST/backtest?limit=0").json()
-    assert never["trades"] == [] and never["model"][-1] == 10_000
+    assert body["share"] == pytest.approx(expected.share)
+    assert body["interest"] is earns
+    assert body["warnings"] == pytest.approx(check_warnings(forecast))
+
+
+def test_a_limit_of_zero_always_warns_and_never_buys(client):
+    body = client.get("/api/markets/YEN/backtest?limit=0").json()
+    assert body["trades"] == [] and body["model"][-1] == 10_000
+    assert body["warnings"]["warned"] == 1 and body["warnings"]["otherwise"] is None
 
 
 def test_the_model_is_trained_once_per_market(client, monkeypatch):
@@ -53,9 +78,43 @@ def test_the_model_is_trained_once_per_market(client, monkeypatch):
     monkeypatch.setattr(
         api, "walk_forward", lambda close: runs.append(1) or walk_forward(close)
     )
-    for path in ("forecast", "backtest", "backtest?limit=0.2", "glance"):
+    paths = ("forecast", "backtest", "backtest?limit=0.2", "glance", "paper")
+    for path in paths:
         assert client.get(f"/api/markets/TEST/{path}").status_code == 200
     assert len(runs) == 1
+
+    # An hour later the prices are fetched again, but they haven't changed.
+    for symbol, (market, _) in api._markets.items():
+        api._markets[symbol] = market, market.fetched_at
+    fetched = api._markets["TEST"][0]
+    for path in paths:
+        assert client.get(f"/api/markets/TEST/{path}").status_code == 200
+    assert api._markets["TEST"][0].fetched_at > fetched.fetched_at
+    assert len(runs) == 1
+
+
+def test_new_prices_train_the_model_again(client, close, monkeypatch):
+    before = client.get("/api/markets/TEST/forecast").json()["dates"]
+    market, _ = api._markets["TEST"]
+    api._markets["TEST"] = market, market.fetched_at
+    shorter = replace(market, prices=market.prices.iloc[:-1])
+    monkeypatch.setattr(api, "load_market", lambda symbol: shorter)
+    after = client.get("/api/markets/TEST/forecast").json()["dates"]
+    assert after == before[:-1]
+
+
+def test_a_missing_interest_rate_is_explained(client, monkeypatch):
+    load = api.load_market
+
+    def fail(symbol):
+        if symbol == BILLS:
+            raise YahooUnavailableError("No rates.")
+        return load(symbol)
+
+    monkeypatch.setattr(api, "load_market", fail)
+    assert client.get("/api/markets/TEST/forecast").status_code == 200
+    answer = client.get("/api/markets/TEST/backtest")
+    assert answer.status_code == 503 and answer.json()["message"] == "No rates."
 
 
 @pytest.mark.parametrize(
@@ -91,3 +150,16 @@ def test_paper_trading_lists_the_saved_calls(client, close):
     assert call["worst"] == pytest.approx(month.min() / earlier.iloc[-1] - 1, abs=1e-3)
     assert len(body["dates"]) == len(body["model"]) == len(body["holding"]) == 31
     assert body["missed"] == 29
+
+
+def test_a_paper_account_in_cash_earns_interest(client, close, bills, monkeypatch):
+    earlier = close.iloc[:-30]
+    prices = earlier.to_frame().reindex(columns=COLUMNS)
+    now, session = datetime.now(timezone.utc), session_on(earlier.index[-1])
+    market = Market("TEST", "Test", "INDEX", "USD", prices, now, False, session)
+    monkeypatch.setattr(paper, "DEFAULT_LIMIT", 0.0)  # So that it stays in cash.
+    paper.save_call(market, walk_forward(earlier))
+
+    body = client.get("/api/markets/TEST/paper").json()
+    earned = (1 + daily_interest(bills, close.index).iloc[-30:]).prod()
+    assert body["model"][-1] == pytest.approx(10_000 * earned, abs=0.01)

@@ -15,7 +15,7 @@ interface Props {
   onOpen: (symbol: string) => Promise<unknown>
 }
 
-/** The same model and limit on every built-in market, over the past year. */
+/** The same model and warning level on every built-in market, over the past year. */
 export const Markets = memo(function Markets(props: Props) {
   const { markets, current, limit, theme, onOpen } = props
   const [glances, setGlances] = useState<{ [symbol: string]: Glance | 'failed' }>({})
@@ -42,7 +42,8 @@ export const Markets = memo(function Markets(props: Props) {
     <section className="sheet others">
       <h2>The same model on other markets</h2>
       <p className="lead">
-        The past year, cut at your {percent(limit)} limit. Open one to see its full history.
+        The past year, hollow where the risk was {percent(limit)} or more. Open one to see its full
+        history.
       </p>
       <ul>
         {markets.map((market) => {
@@ -62,7 +63,7 @@ export const Markets = memo(function Markets(props: Props) {
                 <strong>{market.name}</strong>
                 <span>
                   {ready
-                    ? `${risk < limit ? 'In' : 'Out'}, with a ${percent(risk)} chance of a ${percent(glance.fall_size)} fall`
+                    ? `${risk < limit ? 'No warning' : 'Warning'}: ${percent(risk)} risk of a ${percent(glance.fall_size)} fall`
                     : glance === 'failed'
                       ? 'Prices didn’t load'
                       : 'Loading'}

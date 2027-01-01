@@ -86,7 +86,7 @@ export function Reasons({ forecast, day, limit }: Props) {
           </li>
         </ol>
         <p className="step-limit">
-          <span>Limit {percent(limit)}</span>
+          <span>Warns at {percent(limit)}</span>
         </p>
       </div>
     </section>
