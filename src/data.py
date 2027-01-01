@@ -15,7 +15,9 @@ import yfinance as yf
 from yfinance.exceptions import YFTickerMissingError
 
 DATA_DIR = Path(__file__).resolve().parents[1] / "data"
-HISTORY_YEARS = 20
+# Fixed, not "20 years ago". The model learns what a sharp fall is from the first
+# years, so if those dropped off one day at a time, it would change by itself.
+FIRST_DAY = "2007-01-01"
 CACHE_LIFETIME = timedelta(hours=1)
 COLUMNS = ["Open", "High", "Low", "Close", "Volume"]
 
@@ -23,7 +25,7 @@ COLUMNS = ["Open", "High", "Low", "Close", "Volume"]
 SYMBOL_PATTERN = re.compile(r"[A-Z0-9^][A-Z0-9^.=\-]{0,19}")
 
 # Yahoo names futures after the current contract ("Gold Feb 27"), which is
-# misleading for a 20-year history, so the built-in markets have fixed names.
+# misleading for a long history, so the built-in markets have fixed names.
 MARKETS = {
     "^GSPC": "S&P 500",
     "^NDX": "Nasdaq-100",
@@ -134,10 +136,9 @@ def last_closed_day(market: Market, now: datetime) -> date:
 
 
 def _fetch(symbol: str) -> Market:
-    start = datetime.now(timezone.utc) - timedelta(days=365.25 * HISTORY_YEARS)
     ticker = yf.Ticker(symbol)
     try:
-        prices = ticker.history(start=start.strftime("%Y-%m-%d"), raise_errors=True)
+        prices = ticker.history(start=FIRST_DAY, raise_errors=True)
         details = ticker.history_metadata or {}
     except YFTickerMissingError as error:
         raise UnknownMarketError(

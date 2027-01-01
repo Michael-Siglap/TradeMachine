@@ -83,6 +83,32 @@ def test_yahoo_being_down_with_nothing_saved_is_an_error(monkeypatch):
         load_market("TEST")
 
 
+def test_every_download_starts_on_the_same_day(monkeypatch):
+    # A start that moves with today's date would slowly change the model.
+    asked = []
+
+    class Ticker:
+        history_metadata = {"currency": "USD", "instrumentType": "INDEX"}
+
+        def __init__(self, symbol):
+            pass
+
+        def history(self, start, **_):
+            asked.append(start)
+            return make_market(0).prices.tz_localize("America/New_York")
+
+    class NextYear(datetime):
+        @classmethod
+        def now(cls, tz=None):
+            return datetime.now(tz) + timedelta(days=365)
+
+    monkeypatch.setattr(data.yf, "Ticker", Ticker)
+    data._fetch("TEST")
+    monkeypatch.setattr(data, "datetime", NextYear)
+    data._fetch("TEST")
+    assert asked == ["2007-01-01"] * 2
+
+
 def test_a_damaged_cache_is_fetched_again(monkeypatch, tmp_path):
     data._write_cache(make_market(hours_old=0.5))
     (tmp_path / "TEST.json").write_text("{not json")
