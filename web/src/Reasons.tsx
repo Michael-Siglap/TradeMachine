@@ -1,0 +1,140 @@
+import type { Forecast } from './api'
+import { longDate, percent, points } from './format'
+
+interface Props {
+  forecast: Forecast
+  day: number
+  limit: number
+}
+
+/** How the day's signals added up, one step at a time. */
+export function Reasons({ forecast, day, limit }: Props) {
+  const latest = day === forecast.dates.length - 1
+  const risk = forecast.risk[day]
+  const starting = forecast.starting[day]
+
+  let total = starting
+  const steps = forecast.signals.map((signal) => {
+    const before = total
+    const push = signal.pushes[day]
+    total += push
+    return { ...signal, value: signal.values[day], push, before, after: total }
+  })
+  const strongest = steps.reduce((a, b) => (Math.abs(b.push) > Math.abs(a.push) ? b : a))
+
+  // Round the scale up in tens, so it rarely changes while moving through days.
+  const highest = Math.max(limit, risk, ...steps.map((step) => step.after))
+  const top = Math.min(1, Math.ceil(highest * 11) / 10)
+  const tick = top > 0.5 ? 0.2 : 0.1
+  const at = (value: number) => `${(value / top) * 100}%`
+  const verb = latest ? ['is', 'adds', 'takes off'] : ['was', 'added', 'took off']
+
+  return (
+    <section className="sheet why">
+      <div className="why-words">
+        <h2>
+          Why {percent(risk)}
+          {latest ? '?' : ` on ${longDate(forecast.dates[day])}?`}
+        </h2>
+        <p>
+          On an average day the model starts at {percent(starting)}. Eight signals from the
+          price then raise or lower that.
+        </p>
+        <p>
+          The biggest push {verb[0]} {DESCRIPTIONS[strongest.key].sentence(strongest.value)}, which{' '}
+          {strongest.push < 0 ? verb[2] : verb[1]} {points(Math.abs(strongest.push)).slice(1)} points.
+        </p>
+      </div>
+
+      <div className="steps" style={{ '--limit': at(limit) } as React.CSSProperties}>
+        <div className="step-axis" aria-hidden>
+          {Array.from({ length: Math.floor(top / tick + 0.01) + 1 }, (_, i) => (
+            <span key={i} style={{ left: at(i * tick) }}>
+              {percent(i * tick)}
+            </span>
+          ))}
+        </div>
+        <ol>
+          <li className="step whole">
+            <span className="step-name">An average day</span>
+            <span className="step-track">
+              <i style={{ left: 0, width: at(starting) }} />
+              <b style={{ left: at(starting) }}>{percent(starting)}</b>
+            </span>
+          </li>
+          {steps.map((step) => (
+            <li className={step.push < 0 ? 'step lowers' : 'step'} key={step.key}>
+              <span className="step-name">{step.label}</span>
+              <span className="step-value">{DESCRIPTIONS[step.key].short(step.value)}</span>
+              <span className="step-track">
+                <i
+                  style={{
+                    left: at(Math.min(step.before, step.after)),
+                    width: at(Math.abs(step.push)),
+                  }}
+                />
+                <b style={{ left: at(Math.max(step.before, step.after)) }}>{points(step.push)}</b>
+              </span>
+            </li>
+          ))}
+          <li className="step whole">
+            <span className="step-name">{latest ? 'Now' : 'That day'}</span>
+            <span className="step-track">
+              <i style={{ left: 0, width: at(risk) }} />
+              <b style={{ left: at(risk) }}>{percent(risk)}</b>
+            </span>
+          </li>
+        </ol>
+        <p className="step-limit">
+          <span>Limit {percent(limit)}</span>
+        </p>
+      </div>
+    </section>
+  )
+}
+
+const size = (value: number) => percent(Math.abs(value), 1)
+const side = (value: number) => `${size(value)} ${value < 0 ? 'below' : 'above'}`
+const moved = (value: number) => `${value < 0 ? 'Down' : 'Up'} ${size(value)}`
+const move = (value: number) => `a ${size(value)} ${value < 0 ? 'fall' : 'rise'}`
+const atHigh = (value: number) => value > -0.0005
+
+const DESCRIPTIONS: Record<
+  string,
+  { short: (value: number) => string; sentence: (value: number) => string }
+> = {
+  trend_200: {
+    short: side,
+    sentence: (value) => `a price ${side(value)} its 200-day average`,
+  },
+  trend_50: {
+    short: side,
+    sentence: (value) => `a price ${side(value)} its 50-day average`,
+  },
+  past_year: {
+    short: moved,
+    sentence: (value) => `${move(value)} over the year before last month`,
+  },
+  past_month: {
+    short: moved,
+    sentence: (value) => `${move(value)} over the past month`,
+  },
+  past_week: {
+    short: moved,
+    sentence: (value) => `${move(value)} over the past week`,
+  },
+  below_high: {
+    short: (value) => (atHigh(value) ? 'At the high' : side(value)),
+    sentence: (value) =>
+      atHigh(value) ? 'a price at its one-year high' : `a price ${side(value)} its one-year high`,
+  },
+  swings: {
+    short: (value) => `${size(value)} a day`,
+    sentence: (value) => `typical daily swings of ${size(value)}`,
+  },
+  swings_change: {
+    short: (value) => `${size(value)} ${value < 0 ? 'smaller' : 'bigger'}`,
+    sentence: (value) =>
+      `daily swings ${size(value)} ${value < 0 ? 'smaller' : 'bigger'} than over the past six months`,
+  },
+}

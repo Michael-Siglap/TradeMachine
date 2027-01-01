@@ -1,0 +1,1194 @@
+/*
+ * One ink on coloured paper, like the white, canary and pink copies of an old
+ * trading slip. Each sheet sets its --paper and --ink, and everything inside
+ * uses only those two. In the dark, the paper turns carbon blue and the
+ * colours move into the ink.
+ */
+:root {
+  color-scheme: light;
+  --blue: #1023a8;
+  --carbon: #0a1152;
+  --edge: clamp(1.25rem, 3.4vw, 3.5rem);
+
+  font-family: 'Archivo Variable', system-ui, sans-serif;
+  font-size: 100%;
+  line-height: 1.5;
+  font-synthesis: none;
+  -webkit-font-smoothing: antialiased;
+  interpolate-size: allow-keywords;
+
+  &[data-theme='dark'] {
+    color-scheme: dark;
+  }
+}
+
+* {
+  box-sizing: border-box;
+  margin: 0;
+}
+
+body {
+  background: light-dark(#fff, var(--carbon));
+}
+
+ol,
+ul {
+  padding: 0;
+  list-style: none;
+}
+
+button,
+input {
+  font: inherit;
+  color: inherit;
+}
+
+button {
+  border: 0;
+  padding: 0;
+  background: none;
+  text-align: inherit;
+  cursor: pointer;
+}
+
+a {
+  color: inherit;
+}
+
+:focus-visible {
+  outline: 3px solid var(--ink);
+  outline-offset: 3px;
+}
+
+/* Sheets */
+
+.sheet,
+.top {
+  --paper: light-dark(#fff, var(--carbon));
+  --ink: light-dark(var(--blue), #e6eaff);
+  --quiet: color-mix(in oklab, var(--ink) 78%, var(--paper));
+  --faint: color-mix(in oklab, var(--ink) 20%, var(--paper));
+  padding-inline: var(--edge);
+  background: var(--paper);
+  color: var(--ink);
+}
+
+.sheet {
+  padding-block: clamp(4rem, 9vw, 8.5rem);
+
+  h2 {
+    max-width: 20ch;
+    font-size: clamp(2rem, 4.6vw, 4.25rem);
+    font-stretch: 120%;
+    font-weight: 750;
+    line-height: 1;
+    letter-spacing: -0.035em;
+    text-wrap: balance;
+  }
+
+  h3 {
+    font-size: clamp(1.5rem, 2.4vw, 2.125rem);
+    font-stretch: 115%;
+    font-weight: 720;
+    line-height: 1.1;
+    letter-spacing: -0.025em;
+    text-wrap: balance;
+  }
+}
+
+.why {
+  --paper: light-dark(#ffe773, var(--carbon));
+  --ink: light-dark(var(--blue), #ffe773);
+}
+
+.record {
+  --paper: light-dark(#ffc6d7, var(--carbon));
+  --ink: light-dark(var(--blue), #ffbdd1);
+}
+
+.fine {
+  --paper: light-dark(var(--blue), #060b38);
+  --ink: light-dark(#fff, #e6eaff);
+}
+
+.lead {
+  max-width: 58ch;
+  font-size: clamp(1.125rem, 1.5vw, 1.4rem);
+  line-height: 1.4;
+  text-wrap: pretty;
+}
+
+/* Top of the page */
+
+.top {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding-block: 1.25rem 0;
+}
+
+.wordmark {
+  font-size: 1.125rem;
+  font-stretch: 120%;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  text-decoration: none;
+}
+
+.theme {
+  display: grid;
+  place-items: center;
+  width: 2.75rem;
+  height: 2.75rem;
+  margin-right: -0.5rem;
+  border-radius: 50%;
+
+  svg {
+    width: 1.375rem;
+    fill: currentColor;
+    transition: rotate 0.4s cubic-bezier(0.3, 1.4, 0.5, 1);
+  }
+
+  circle {
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 2;
+  }
+
+  [data-theme='dark'] & svg {
+    rotate: 180deg;
+  }
+}
+
+/* The call */
+
+.call {
+  display: flex;
+  flex-direction: column;
+  min-height: max(46rem, calc(100svh - 4rem));
+  padding-block: clamp(1rem, 2.5vw, 2rem) 2rem;
+
+  .lead {
+    margin-top: 1.25rem;
+    min-height: 2.8em; /* Two lines, so the chart holds still while scrubbing. */
+  }
+}
+
+.headline,
+.waiting h1 {
+  font-size: clamp(2.5rem, 7vw, 8.5rem);
+  font-stretch: 125%;
+  font-weight: 780;
+  line-height: 1;
+  letter-spacing: -0.045em;
+}
+
+.headline h1 {
+  font: inherit;
+  font-stretch: inherit;
+}
+
+.waiting {
+  gap: 1rem;
+
+  h1 {
+    max-width: 14ch;
+    text-wrap: balance;
+  }
+
+  a {
+    margin-left: 1rem;
+  }
+}
+
+.button {
+  padding: 0.75rem 1.25rem;
+  border-radius: 0.5rem;
+  background: var(--ink);
+  color: var(--paper);
+  font-weight: 650;
+}
+
+.notice {
+  margin-top: 0.75rem;
+  font-weight: 650;
+}
+
+/* Choosing a market, in the headline itself */
+
+.picker {
+  position: relative;
+  display: inline-block;
+  max-width: 100%;
+}
+
+.picker-button {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.12em;
+  max-width: 100%;
+  padding-bottom: 0.06em;
+  border-bottom: 0.055em solid;
+
+  svg {
+    flex: none;
+    width: 0.62em;
+    margin-top: 0.1em;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 3.5;
+    transition: rotate 0.25s ease-out;
+  }
+
+  &[aria-expanded='true'] svg {
+    rotate: 180deg;
+  }
+}
+
+.picker-panel {
+  position: absolute;
+  z-index: 10;
+  top: calc(100% + 0.75rem);
+  left: 0;
+  display: block;
+  width: min(26rem, calc(100vw - 2 * var(--edge)));
+  padding: 0.5rem;
+  border-radius: 1rem;
+  background: var(--ink);
+  color: var(--paper);
+  font-size: 1.0625rem;
+  font-stretch: 100%;
+  font-weight: 500;
+  line-height: 1.35;
+  letter-spacing: 0;
+  box-shadow: 0 1.5rem 4rem rgb(0 0 30 / 0.35);
+
+  input {
+    width: 100%;
+    padding: 0.75rem 0.875rem;
+    border: 2px solid color-mix(in oklab, var(--paper) 40%, var(--ink));
+    border-radius: 0.625rem;
+    background: none;
+
+    &::placeholder {
+      color: color-mix(in oklab, var(--paper) 72%, var(--ink));
+      opacity: 1;
+    }
+
+    &:focus {
+      outline: none;
+      border-color: var(--paper);
+    }
+  }
+
+  [role='listbox'] {
+    display: block;
+    margin-top: 0.375rem;
+  }
+
+  [role='option'] {
+    display: flex;
+    justify-content: space-between;
+    gap: 1rem;
+    padding: 0.625rem 0.875rem;
+    border-radius: 0.5rem;
+    cursor: pointer;
+
+    &[aria-selected='true'] {
+      background: var(--paper);
+      color: var(--ink);
+    }
+  }
+
+  &[aria-busy='true'] [role='listbox'] {
+    opacity: 0.45;
+  }
+
+  small {
+    font-size: 0.9375rem;
+    font-stretch: 90%;
+  }
+}
+
+.picker-note {
+  display: block;
+  padding: 0.75rem 0.875rem 0.375rem;
+}
+
+/* Above the chart */
+
+.controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 2rem;
+  min-height: 2.75rem;
+  margin-block: 1.25rem 0.75rem;
+  font-weight: 550;
+
+  fieldset {
+    display: flex;
+    margin-left: -0.875rem;
+    padding: 0;
+    border: 0;
+  }
+
+  legend {
+    position: absolute;
+    clip-path: inset(50%);
+  }
+
+  label {
+    padding: 0.375rem 0.875rem;
+    border-radius: 99rem;
+    cursor: pointer;
+
+    &:has(:checked) {
+      background: var(--ink);
+      color: var(--paper);
+    }
+
+    &:has(:focus-visible) {
+      outline: 3px solid var(--ink);
+      outline-offset: 2px;
+    }
+  }
+
+  input {
+    position: absolute;
+    opacity: 0;
+  }
+}
+
+.plain {
+  text-decoration: underline;
+  text-decoration-thickness: 2px;
+  text-underline-offset: 0.25em;
+  font-weight: 600;
+
+  &:disabled {
+    visibility: hidden;
+  }
+}
+
+.legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem 1.5rem;
+}
+
+.key {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+
+  &::before {
+    content: '';
+    flex: none;
+    width: 1.125rem;
+    height: 1.125rem;
+  }
+
+  &.solid::before {
+    background: var(--ink);
+  }
+
+  &.hollow::before {
+    border-top: 2px solid var(--ink);
+    background: color-mix(in oklab, var(--ink) 10%, var(--paper));
+  }
+
+  &.thick::before,
+  &.thin::before {
+    height: 0;
+    border-top: 4px solid var(--ink);
+  }
+
+  &.thin::before {
+    border-top-width: 1.5px;
+  }
+
+  &.ring::before,
+  &.disc::before {
+    width: 0.75rem;
+    height: 0.75rem;
+    border: 2px solid var(--ink);
+    border-radius: 50%;
+  }
+
+  &.disc::before {
+    background: var(--ink);
+  }
+}
+
+/* The mountain. It runs off the left edge of the page: the past goes on. */
+
+.tape {
+  --gutter: clamp(4.75rem, 11vw, 9.5rem);
+  flex: 1;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) var(--gutter);
+  margin-inline: calc(-1 * var(--edge));
+  font-size: 0.9375rem;
+  font-stretch: 92%;
+  font-weight: 550;
+  font-variant-numeric: tabular-nums;
+}
+
+.tape-plot {
+  grid-row: 1;
+  display: flex;
+  flex-direction: column;
+  cursor: crosshair;
+  touch-action: pan-y;
+  user-select: none;
+  -webkit-user-select: none;
+
+  &:focus-visible {
+    outline-offset: -3px;
+  }
+}
+
+.mountain {
+  position: relative;
+  flex: 1 1 14rem;
+  min-height: 14rem;
+}
+
+.risk {
+  position: relative;
+  flex: 0 0 clamp(6rem, 13svh, 9.5rem);
+  border-bottom: 1px solid var(--faint);
+}
+
+.mountain canvas,
+.risk canvas,
+.silhouette canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+
+.tape-dates {
+  position: relative;
+  height: 2.5rem;
+  border-top: 2px solid var(--ink);
+
+  li {
+    position: absolute;
+    padding-top: 0.5rem;
+    translate: -50%;
+  }
+}
+
+.cursor {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 1px;
+  background: var(--ink);
+
+  &.cut {
+    background: var(--paper);
+  }
+}
+
+.dot {
+  position: absolute;
+  width: 0.875rem;
+  height: 0.875rem;
+  border: 2px solid var(--paper);
+  border-radius: 50%;
+  background: var(--ink);
+  translate: -50% -50%;
+}
+
+.flag {
+  position: absolute;
+  top: 0;
+  padding: 0.25rem 0.625rem;
+  background: var(--ink);
+  color: var(--paper);
+  white-space: nowrap;
+
+  &.before {
+    translate: -100%;
+  }
+
+  strong {
+    margin-right: 0.375rem;
+    font-weight: 750;
+  }
+}
+
+.risk-title {
+  padding: 0.25rem var(--edge) 0.5rem;
+}
+
+.tape-prices,
+.tape-limit {
+  position: relative;
+  grid-area: 1 / 2;
+}
+
+.tape-prices li {
+  position: absolute;
+  left: 0.875rem;
+  translate: 0 50%;
+}
+
+.tape-limit {
+  align-self: end;
+}
+
+.limit-line {
+  position: absolute;
+  inset-inline: 0;
+  height: 1.5rem;
+  translate: 0 -50%;
+  cursor: ns-resize;
+  touch-action: none;
+  background: repeating-linear-gradient(90deg, var(--ink) 0 6px, transparent 6px 10px) 0 50% / 100% 2px no-repeat;
+}
+
+.limit-handle {
+  position: absolute;
+  left: 0.75rem;
+  display: flex;
+  align-items: center;
+  gap: 0.3em;
+  min-height: 2.25rem;
+  padding-inline: 0.875rem 0.75rem;
+  border-radius: 99rem;
+  background: var(--ink);
+  color: var(--paper);
+  font-weight: 700;
+  white-space: nowrap;
+  translate: 0 -50%;
+  cursor: ns-resize;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+
+  svg {
+    width: 0.625rem;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 2;
+  }
+}
+
+/* Why */
+
+.why {
+  display: grid;
+  grid-template-columns: minmax(0, 5fr) minmax(0, 8fr);
+  gap: 3rem clamp(2rem, 6vw, 6rem);
+}
+
+.why-words {
+  display: grid;
+  align-content: start;
+  gap: 1.25rem;
+
+  p {
+    max-width: 44ch;
+    font-size: 1.125rem;
+  }
+
+  h2 {
+    margin-bottom: 0.25rem;
+  }
+}
+
+.steps {
+  --names: 17.5rem;
+  --values: 7.5rem;
+  position: relative;
+  font-variant-numeric: tabular-nums;
+}
+
+.step-axis {
+  position: absolute;
+  inset: 0 0 auto calc(var(--names) + var(--values));
+}
+
+.step-limit {
+  position: relative;
+  height: 1.5rem;
+  margin-left: calc(var(--names) + var(--values));
+  font-size: 0.9375rem;
+  font-weight: 650;
+
+  span {
+    position: absolute;
+    left: var(--limit);
+    translate: -50%;
+    white-space: nowrap;
+  }
+}
+
+.step-axis span {
+  position: absolute;
+  translate: -50%;
+  font-size: 0.9375rem;
+  font-stretch: 92%;
+
+  &::after {
+    content: '';
+    position: absolute;
+    top: 2rem;
+    left: 50%;
+    width: 1px;
+    height: 1.125rem;
+    background: var(--ink);
+    opacity: 0.25;
+  }
+}
+
+.steps ol {
+  padding-top: 2.5rem;
+}
+
+.step {
+  display: grid;
+  grid-template-columns: var(--names) var(--values) minmax(0, 1fr);
+  align-items: center;
+  min-height: 2.75rem;
+  font-weight: 500;
+
+  &.whole {
+    font-weight: 750;
+
+    .step-name {
+      grid-column: span 2;
+    }
+  }
+}
+
+.step-value {
+  color: var(--quiet);
+  font-stretch: 92%;
+}
+
+.step-track {
+  position: relative;
+  height: 1.375rem;
+
+  i,
+  b {
+    position: absolute;
+    transition:
+      left 0.16s ease-out,
+      width 0.16s ease-out;
+  }
+
+  i {
+    height: 100%;
+    min-width: 2px;
+    border-radius: 0 4px 4px 0;
+    background: var(--ink);
+  }
+
+  b {
+    padding-left: 0.5rem;
+    line-height: 1.375rem;
+    font-weight: 650;
+  }
+
+  /* Each row draws its piece of the limit line. */
+  &::before {
+    content: '';
+    position: absolute;
+    inset-block: -0.6875rem;
+    left: var(--limit);
+    width: 2px;
+    background: repeating-linear-gradient(var(--ink) 0 6px, transparent 6px 11px);
+  }
+}
+
+.lowers i {
+  border-radius: 4px 0 0 4px;
+  background: color-mix(in oklab, var(--ink) 48%, var(--paper));
+}
+
+/* Track record */
+
+.record > .lead {
+  margin-top: 1.5rem;
+}
+
+.settings {
+  display: grid;
+  grid-template-columns: minmax(0, 22rem) minmax(0, 16rem) minmax(0, 1fr);
+  align-items: end;
+  gap: 1.5rem clamp(1.5rem, 4vw, 4rem);
+  margin-block: clamp(2.5rem, 5vw, 4rem) 2.5rem;
+}
+
+.slider {
+  display: grid;
+  gap: 0.25rem;
+  font-weight: 550;
+
+  strong {
+    font-weight: 800;
+    font-variant-numeric: tabular-nums;
+  }
+
+  input {
+    appearance: none;
+    width: 100%;
+    height: 2rem;
+    background: none;
+    cursor: pointer;
+  }
+
+  ::-webkit-slider-runnable-track {
+    height: 6px;
+    border-radius: 3px;
+    background: linear-gradient(90deg, var(--ink) var(--filled), color-mix(in oklab, var(--ink) 25%, var(--paper)) 0);
+  }
+
+  ::-moz-range-track {
+    height: 6px;
+    border-radius: 3px;
+    background: linear-gradient(90deg, var(--ink) var(--filled), color-mix(in oklab, var(--ink) 25%, var(--paper)) 0);
+  }
+
+  ::-webkit-slider-thumb {
+    appearance: none;
+    width: 1.625rem;
+    height: 1.625rem;
+    margin-top: -0.625rem;
+    border: 0;
+    border-radius: 50%;
+    background: var(--ink);
+  }
+
+  ::-moz-range-thumb {
+    width: 1.625rem;
+    height: 1.625rem;
+    border: 0;
+    border-radius: 50%;
+    background: var(--ink);
+  }
+}
+
+.caution {
+  max-width: 44ch;
+  text-wrap: pretty;
+}
+
+.results {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 23rem);
+  align-items: center;
+  gap: 2.5rem clamp(2rem, 5vw, 5rem);
+  margin-bottom: 2.5rem;
+}
+
+.growth {
+  font-weight: 550;
+
+  .legend {
+    margin-bottom: 0.75rem;
+  }
+}
+
+.growth-plot {
+  position: relative;
+  height: clamp(17rem, 44vh, 26rem);
+
+  svg {
+    position: absolute;
+    display: block;
+    touch-action: pan-y;
+  }
+
+  text {
+    fill: var(--ink);
+    font-size: 0.9375rem;
+    font-stretch: 92%;
+    font-variant-numeric: tabular-nums;
+
+    &.end {
+      font-size: 1.1875rem;
+      font-weight: 750;
+      font-stretch: 100%;
+    }
+  }
+
+  path {
+    fill: none;
+    stroke: var(--ink);
+    stroke-linejoin: round;
+  }
+
+  .model {
+    stroke-width: 4;
+  }
+
+  .holding {
+    stroke-width: 1.5;
+  }
+
+  .leader,
+  .cross {
+    stroke: var(--ink);
+    stroke-width: 1;
+  }
+
+  .grid {
+    stroke: var(--faint);
+  }
+
+  circle {
+    fill: var(--ink);
+    stroke: var(--paper);
+    stroke-width: 2;
+  }
+}
+
+.tip {
+  position: absolute;
+  top: 0;
+  margin-left: 0.75rem;
+  padding: 0.625rem 0.875rem;
+  border-radius: 0.5rem;
+  background: var(--ink);
+  color: var(--paper);
+  white-space: nowrap;
+  pointer-events: none;
+
+  &.before {
+    margin-left: -0.75rem;
+    translate: -100%;
+  }
+
+  .key {
+    display: flex;
+
+    &::before {
+      border-color: var(--paper);
+    }
+  }
+}
+
+table {
+  width: 100%;
+  border-collapse: collapse;
+  font-variant-numeric: tabular-nums;
+
+  th,
+  td {
+    padding: 0.625rem 0;
+    text-align: right;
+    font-weight: 500;
+  }
+
+  th:first-child,
+  td:first-child {
+    text-align: left;
+  }
+
+  thead th {
+    font-weight: 700;
+  }
+
+  tbody tr {
+    border-top: 1px solid var(--faint);
+  }
+}
+
+.compare tbody td {
+  font-size: 1.1875rem;
+  font-weight: 700;
+}
+
+details {
+  max-width: 44rem;
+  border-top: 2px solid var(--ink);
+
+  &:last-of-type {
+    border-bottom: 2px solid var(--ink);
+  }
+
+  &::details-content {
+    height: 0;
+    overflow: clip;
+    transition:
+      height 0.3s ease-out,
+      content-visibility 0.3s allow-discrete;
+  }
+
+  &[open]::details-content {
+    height: auto;
+  }
+}
+
+summary {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding-block: 1rem;
+  font-size: 1.125rem;
+  font-weight: 650;
+  list-style: none;
+  cursor: pointer;
+
+  &::-webkit-details-marker {
+    display: none;
+  }
+
+  &::after {
+    content: '';
+    width: 1rem;
+    height: 1rem;
+    background:
+      linear-gradient(var(--ink), var(--ink)) 50% / 100% 2.5px no-repeat,
+      linear-gradient(var(--ink), var(--ink)) 50% / 2.5px 100% no-repeat;
+    transition: rotate 0.25s ease-out;
+  }
+
+  [open] > &::after {
+    rotate: 45deg;
+  }
+}
+
+.scroll {
+  max-height: 24rem;
+  margin-bottom: 1.25rem;
+  overflow: auto;
+
+  thead th {
+    position: sticky;
+    top: 0;
+    background: var(--paper);
+  }
+
+  th,
+  td {
+    padding-right: 1rem;
+  }
+}
+
+.estimates {
+  display: grid;
+  grid-template-columns: minmax(0, 5fr) minmax(0, 8fr);
+  gap: 2.5rem clamp(2rem, 6vw, 6rem);
+  margin-top: clamp(4rem, 8vw, 7rem);
+
+  p {
+    max-width: 44ch;
+    margin-top: 1rem;
+    text-wrap: pretty;
+  }
+
+  .legend {
+    margin-bottom: 1rem;
+    font-weight: 550;
+  }
+}
+
+.dumbbells li {
+  display: grid;
+  grid-template-columns: 7rem minmax(0, 1fr) 15rem;
+  align-items: center;
+  gap: 1.25rem;
+  min-height: 3rem;
+  border-top: 1px solid var(--faint);
+  font-weight: 550;
+  font-variant-numeric: tabular-nums;
+}
+
+.dumbbell {
+  position: relative;
+  height: 1rem;
+  margin-inline: 0.5rem;
+
+  i {
+    position: absolute;
+    top: calc(50% - 1.5px);
+    height: 3px;
+    background: color-mix(in oklab, var(--ink) 48%, var(--paper));
+  }
+
+  b {
+    position: absolute;
+    top: 50%;
+    width: 1rem;
+    height: 1rem;
+    border: 3px solid var(--ink);
+    border-radius: 50%;
+    background: var(--paper);
+    translate: -50% -50%;
+  }
+
+  .disc {
+    background: var(--ink);
+  }
+}
+
+/* Other markets */
+
+.others {
+  .lead {
+    margin-top: 1.5rem;
+  }
+
+  ul {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(min(15rem, 100%), 1fr));
+    gap: 3rem clamp(1.5rem, 3vw, 3rem);
+    margin-top: clamp(2.5rem, 5vw, 4rem);
+  }
+
+  button {
+    display: grid;
+    width: 100%;
+    gap: 0.125rem;
+  }
+
+  strong {
+    margin-top: 0.75rem;
+    font-size: 1.375rem;
+    font-stretch: 112%;
+    font-weight: 720;
+    letter-spacing: -0.02em;
+  }
+
+  button:hover strong,
+  [aria-current] strong {
+    text-decoration: underline;
+    text-decoration-thickness: 3px;
+    text-underline-offset: 0.2em;
+  }
+}
+
+.silhouette {
+  position: relative;
+  height: 7.5rem;
+  border-bottom: 2px solid var(--ink);
+
+  canvas {
+    clip-path: inset(100% 0 0);
+    transition: clip-path 0.7s cubic-bezier(0.2, 0.8, 0.2, 1);
+  }
+
+  &.ready canvas {
+    clip-path: inset(0);
+  }
+}
+
+/* How it works */
+
+.fine {
+  display: grid;
+  grid-template-columns: minmax(0, 5fr) minmax(0, 8fr);
+  gap: 2rem clamp(2rem, 6vw, 6rem);
+
+  div {
+    display: grid;
+    gap: 1.5rem;
+  }
+
+  p {
+    max-width: 62ch;
+    font-size: 1.125rem;
+    text-wrap: pretty;
+  }
+}
+
+/* Smaller screens */
+
+@media (max-width: 75rem) {
+  .settings {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  }
+
+  .caution {
+    grid-column: 1 / -1;
+  }
+
+  .results,
+  .why {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (max-width: 48rem) {
+  .headline,
+  .waiting h1 {
+    font-size: clamp(1.75rem, 9.8vw, 5rem);
+  }
+
+  .headline h1 span {
+    display: block; /* Always three lines, whatever the model is doing. */
+  }
+
+  .call {
+    min-height: 0;
+
+    .lead {
+      min-height: 5.6em;
+    }
+  }
+
+  .mountain {
+    flex-basis: 15rem;
+  }
+
+  .limit-handle span {
+    display: none;
+  }
+
+  .settings,
+  .estimates,
+  .fine {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .step-axis {
+    left: 0;
+  }
+
+  .step-limit {
+    margin-left: 0;
+  }
+
+  .step-track::before {
+    inset-block: 0;
+  }
+
+  .step {
+    grid-template-columns: minmax(0, 1fr) auto;
+    row-gap: 0.25rem;
+    padding-block: 0.5rem;
+  }
+
+  .step-track {
+    grid-column: 1 / -1;
+  }
+
+  .dumbbells li {
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 0.25rem 1rem;
+    padding-block: 0.75rem;
+  }
+
+  .dumbbell {
+    grid-row: 2;
+    grid-column: 1 / -1;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  ::before,
+  ::after,
+  ::details-content {
+    transition: none !important;
+  }
+}

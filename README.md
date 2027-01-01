@@ -15,7 +15,8 @@ Welcome to our community project focused on leveraging machine learning (ML) to 
 
 ### Prerequisites
 
-- Python 3.x
+- Python 3.11 or newer
+- Node.js 22.12 or newer, for the web app
 - Understanding of basic machine learning concepts
 - Familiarity with financial markets
 
@@ -45,14 +46,63 @@ Welcome to our community project focused on leveraging machine learning (ML) to 
 
 ### Quick Start
 
-1. Fetch historical market data:
-   ```python
+1. Fetch historical market data. With no symbol, this gets the S&P 500:
+   ```
    python scripts/fetch_data.py
+   python scripts/fetch_data.py AAPL GC=F
    ```
 2. Run the sample trading model:
-   ```python
+   ```
    python scripts/sample_model.py
    ```
+3. Build the web app once, then start it and open http://127.0.0.1:8000:
+   ```
+   cd web && npm install && npm run build && cd ..
+   python scripts/serve.py
+   ```
+
+## The Sample Model
+
+The model estimates how likely a market is to fall sharply within the next month (21 trading days). It owns the market while that risk is below a limit, 30% by default, and moves to cash when it isn't. What counts as sharp depends on how much the market usually moves: 5% for the S&P 500, 15% for Nvidia.
+
+It is a logistic regression on eight signals taken from past prices. Each prediction splits exactly into one contribution per signal, so the app can show why every call was made.
+
+### How it is tested
+
+- It retrains once a month using only what was known at the time. A test rewrites all later prices and checks that no earlier prediction changes.
+- A call made after one day's close is traded at the next day's close.
+- Each trade costs 0.05%, and cash earns nothing.
+
+### How well it works
+
+**It does not beat simply holding.** With the default settings, $10,000 in the S&P 500 from February 2011 to December 2026 became about $24,500 following the model and $55,600 just holding. The model also trailed on the other seven built-in markets.
+
+Its risk estimates are slightly better than always quoting how often sharp falls usually happen: about 5% less error on the S&P 500, and better on seven of the eight markets. Moving to cash still loses money overall, because it also misses the rebounds.
+
+An earlier version predicted whether prices would rise over the next week. It was no better than quoting the usual rate on any of the eight markets.
+
+This is the baseline for the next model to beat. It is a learning project, not financial advice, and it does not place trades.
+
+## Project Layout
+
+| Path | What it does |
+| --- | --- |
+| `src/data.py` | Downloads prices from Yahoo Finance and saves them in `data/` |
+| `src/features.py` | The eight signals |
+| `src/model.py` | Trains the model and makes each day's prediction |
+| `src/backtest.py` | Works out what following the model would have made |
+| `src/api.py` | Serves the results to the web app |
+| `web/` | The web app (React and TypeScript) |
+| `tests/` | Python tests |
+
+### Development
+
+```
+pip install -r requirements-dev.txt
+python -m pytest
+```
+
+To work on the web app with live reloading, run `python scripts/serve.py` in one terminal and `npm run dev` inside `web/` in another.
 
 ## Contributing
 
