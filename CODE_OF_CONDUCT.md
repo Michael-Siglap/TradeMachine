@@ -1,5 +1,5 @@
 
-# Code of Conduct for Automated Trading with Machine Learning
+# Code of Conduct for TradeMachine
 
 ## Our Pledge
 

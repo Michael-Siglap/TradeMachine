@@ -1,15 +1,33 @@
-# Automated Trading with Machine Learning
+# TradeMachine
 
-## Introduction
+TradeMachine estimates how likely a market is to fall sharply within a month, using only its past prices. It's a web app that you run on your own computer. Use it to learn, not to trade.
 
-Welcome to our community project focused on leveraging machine learning (ML) to revolutionize automated trading. Our goal is to develop robust, transparent, and accessible ML models that can empower individuals and organizations to make informed trading decisions. This project is open-source, welcoming contributions from enthusiasts, experts, and anyone passionate about the intersection of finance and technology.
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/app-dark.png">
+  <img alt="The app's first screen. It puts the risk of a 5% fall in the S&amp;P 500 at 24%, which is not enough for a warning. Below that are charts of the price and the risk since 2011. A row at the top shows the risk in all eight markets." src="docs/app-light.png">
+</picture>
 
-## Project Objectives
+For example, on December 31, 2026, it put the risk of the S&P 500 falling 5% or more within a month at 24%. In the years it had learned from, that happened 18% of the time. In every market, it gives a warning when the risk reaches 30%. The app shows the reasons for each estimate, and how often sharp falls really followed its warnings.
 
-- **Develop ML Models for Trading**: Build and refine machine learning models capable of analyzing market data to predict trends, identify trading opportunities, and automate trading decisions.
-- **Accessibility**: Ensure that our tools and models are accessible to both beginners and experienced traders, with clear documentation and tutorials.
-- **Transparency**: Maintain transparency in model development processes, allowing users to understand how decisions are made.
-- **Community-Driven Development**: Foster a collaborative environment where community members can contribute, suggest improvements, and help shape the project's future.
+It follows four share indexes (the S&P 500, Nasdaq-100, Russell 2000 and Nikkei 225), two companies (Apple and Nvidia), gold and Bitcoin. What counts as sharp is 5% to 15%, depending on how much each one usually moves. You can also look up most other stocks and markets on Yahoo Finance that have more than five years of prices.
+
+## Does it work?
+
+Not well enough to act on. This is how it did on past prices, up to December 2026:
+
+- **Its warnings look like more than luck in two of the eight markets.** In the Nasdaq-100, a sharp fall followed 36% of the days with a warning and 20% of the other days. For gold it was 32% and 16%. In the other six, including the S&P 500, the difference could be luck.
+- **Acting on them didn't pay.** In all eight, selling at every warning and buying back when it ended made less than just holding.
+- **A simpler sign did better.** The size of last month's price swings told risky days from calm ones better than the model in seven of the eight.
+
+The model was built while looking at these markets, so even these results flatter it. When it was later [tried on eight new ones](#tried-on-eight-new-markets), its risk was on average 2.7 points higher before sharp falls than before other days. That is a small difference, but unlikely to be luck. [How well it works](#how-well-it-works) has the details.
+
+## What you can use it for
+
+- **See where an estimate comes from.** The model is a simple one, a logistic regression, so the app can show exactly how much each price signal raised or lowered the risk.
+- **See how to test predictions fairly.** Each one uses only what was known at the time. While the app runs, it also saves a new prediction every day, before anyone knows what will happen.
+- **Try to build a better model in Python.** Further down you can read what has already failed, such as [learning from all markets together](#a-second-model-that-didnt-beat-it) and [adding the VIX](#the-vix-didnt-help-either), and [how to test yours](#if-you-try-another-model).
+
+You need Python and Node.js to run it, but no account. It doesn't place trades, and nothing here is financial advice. The project is open source under the MIT License, and [contributions](#contributing) are welcome.
 
 ## Getting Started
 
