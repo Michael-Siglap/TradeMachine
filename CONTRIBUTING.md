@@ -1,7 +1,7 @@
 
-# Contributing to Automated Trading with Machine Learning
+# Contributing to TradeMachine
 
-First off, thank you for considering contributing to this project! It's people like you that make this community a great place for learning, teaching, and collaboration. This project aims to make automated trading accessible to everyone, and your contributions are vital to achieving this goal.
+First off, thank you for considering contributing to this project! It's people like you that make this community a great place for learning, teaching, and collaboration. This project aims to help people learn how market predictions are made and tested, and your contributions are vital to achieving this goal.
 
 ## How Can I Contribute?
 
@@ -21,7 +21,7 @@ The process described here has several goals:
 
 - Maintain the project's quality
 - Fix problems that are important to users
-- Engage the community in working toward the best possible automated trading tools
+- Engage the community in working toward better predictions and fairer ways to test them
 - Enable a sustainable system for the project's maintainers to review contributions
 
 Please follow these steps to have your contribution considered by the maintainers:
