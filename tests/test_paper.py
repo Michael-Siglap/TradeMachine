@@ -80,11 +80,13 @@ def test_a_saved_call_is_never_changed(yahoo, close, monkeypatch):
     assert (paper.PAPER_DIR / "TEST.csv").read_bytes() == saved
 
 
-def test_saving_every_day_gives_the_same_result_as_the_backtest(yahoo, close):
+def test_saving_every_day_gives_the_same_result_as_the_backtest(close):
     first = len(close) - 40
     for end in range(first, len(close) + 1):
-        yahoo["market"] = make_market(close.iloc[:end])
-        assert paper.save_todays_call("TEST")
+        known = close.iloc[:end]
+        evening = session_on(known.index[-1])["end"] + pd.Timedelta(hours=1)
+        market = make_market(known, fetched_at=evening)
+        paper.save_call(market, walk_forward(known), evening)
     account = paper.follow_calls(close, paper.read_calls("TEST"))
 
     forecast = walk_forward(close)
@@ -252,6 +254,31 @@ def test_a_call_saved_after_an_unpublished_close_waits_for_the_next_one():
     account = paper.follow_calls(close, paper.read_calls("TEST"))
     bought_at_200 = STARTING_MONEY * (1 - DEFAULT_COST) * 300 / 200
     assert account.result.model.iloc[-1] == pytest.approx(bought_at_200)
+
+
+def test_a_close_yahoo_lacked_is_not_traded_at_even_if_the_record_missed_it():
+    # Day 1's call was saved on the morning of day 3. Yahoo lacked day 2, and
+    # the call doesn't say that it had closed. Only the clock shows it.
+    close = pd.Series([100.0, 100, 100, 200, 300], days(5))
+    save_calls([False, True], close.index[:2])
+    calls = paper.read_calls("TEST")
+    calls.loc[1, "saved_at"] = pd.Timestamp("2024-01-04T10:00", tz="UTC")
+    account = paper.follow_calls(close, calls)
+    bought_at_200 = STARTING_MONEY * (1 - DEFAULT_COST) * 300 / 200
+    assert account.result.model.iloc[-1] == pytest.approx(bought_at_200)
+    # The count of falls agrees that a later close was already known.
+    assert paper.judge_calls(close, calls)["late"].tolist() == [False, True]
+
+
+def test_an_account_does_not_open_before_a_close_that_was_already_known():
+    close = pd.Series([100.0, 200, 200, 300], days(4))
+    save_calls([True], close.index[:1])
+    calls = paper.read_calls("TEST")
+    calls["saved_at"] = pd.Timestamp("2024-01-03T10:00", tz="UTC")  # Day 2.
+    result = paper.follow_calls(close, calls).result
+    assert result.model.index[0] == close.index[1]
+    bought_at_200 = STARTING_MONEY * (1 - DEFAULT_COST) * 300 / 200
+    assert result.model.iloc[-1] == pytest.approx(bought_at_200)
 
 
 @pytest.mark.parametrize("saved_on", ["2024-01-05", "2024-01-06", "2024-01-07"])

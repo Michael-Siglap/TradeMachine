@@ -231,10 +231,11 @@ def test_paper_trading_lists_the_saved_calls(client, close):
 
     earlier = close.iloc[:-30]
     prices = earlier.to_frame().reindex(columns=COLUMNS)
-    now, day = datetime.now(timezone.utc), earlier.index[-1]
+    day = earlier.index[-1]
     session = session_on(day)
+    now = session["end"]
     market = Market("TEST", "Test", "INDEX", "USD", prices, now, False, session)
-    paper.save_call(market, walk_forward(earlier))
+    paper.save_call(market, walk_forward(earlier), now)
 
     body = client.get("/api/markets/test/paper").json()
     assert body["followed"] and len(body["calls"]) == 1
@@ -243,20 +244,36 @@ def test_paper_trading_lists_the_saved_calls(client, close):
     month = close.iloc[-30:-9]  # The 21 days after the call.
     assert call["worst"] == pytest.approx(month.min() / earlier.iloc[-1] - 1, abs=1e-3)
     assert call["fell"] is bool(month.min() / earlier.iloc[-1] - 1 <= -call["fall_size"])
-    # It was saved just now, a month late, so it can't show anything.
-    assert call["late"] and body["falls"]["late"] == 1
-    assert body["falls"]["warnings"] == body["falls"]["others"] == 0
+    # It was saved in time and its month is over, so it counts.
+    assert not call["late"] and body["falls"]["late"] == 0
+    assert body["falls"]["warnings"] + body["falls"]["others"] == 1
     assert len(body["dates"]) == len(body["model"]) == len(body["holding"]) == 31
     assert body["missed"] == 29
+
+
+def test_a_paper_call_saved_a_month_late_shows_nothing(client, close):
+    earlier = close.iloc[:-30]
+    prices = earlier.to_frame().reindex(columns=COLUMNS)
+    now, session = datetime.now(timezone.utc), session_on(earlier.index[-1])
+    market = Market("TEST", "Test", "INDEX", "USD", prices, now, False, session)
+    paper.save_call(market, walk_forward(earlier))
+
+    body = client.get("/api/markets/TEST/paper").json()
+    assert body["calls"][0]["late"] and body["falls"]["late"] == 1
+    assert body["falls"]["warnings"] == body["falls"]["others"] == 0
+    # Every close was known by then, so the account opens on the last one.
+    assert body["dates"] == [str(close.index[-1].date())]
+    assert body["model"] == [10_000]
 
 
 def test_a_paper_account_in_cash_earns_interest(client, close, bills, monkeypatch):
     earlier = close.iloc[:-30]
     prices = earlier.to_frame().reindex(columns=COLUMNS)
-    now, session = datetime.now(timezone.utc), session_on(earlier.index[-1])
+    session = session_on(earlier.index[-1])
+    now = session["end"]
     market = Market("TEST", "Test", "INDEX", "USD", prices, now, False, session)
     monkeypatch.setattr(paper, "DEFAULT_LIMIT", 0.0)  # So that it stays in cash.
-    paper.save_call(market, walk_forward(earlier))
+    paper.save_call(market, walk_forward(earlier), now)
 
     body = client.get("/api/markets/TEST/paper").json()
     earned = (1 + daily_interest(bills, close.index).iloc[-30:]).prod()
