@@ -19,7 +19,7 @@ Not well enough to act on. This is how it did on past prices, up to December 202
 
 - **Its warnings look like more than luck in two of the eight markets.** In the Nasdaq-100, a sharp fall followed 36% of the days with a warning and 20% of the other days. For gold it was 32% and 16%. In the other six, including the S&P 500, the difference could be luck.
 - **Acting on them didn't pay.** In all eight, selling at every warning and buying back when it ended made less than just holding.
-- **A simpler sign did better.** The size of last month's price swings told risky days from calm ones better than TradeMachine's model in seven of the eight.
+- **A simpler sign did at least as well.** The size of last month's price swings told risky days from calm ones better than TradeMachine's model in seven of the eight. It also did in 24 of 32 markets tried later, some of them in older years, though often only slightly.
 
 The model was built while looking at these markets, so even these results flatter it. When it was later [tried on eight new ones](#tried-on-eight-new-markets), the risk it gave was on average 2.7 percentage points higher before sharp falls than before other days. That is a small difference, but unlikely to be luck. [How well it works](#how-well-it-works) has the details.
 
@@ -27,7 +27,7 @@ The model was built while looking at these markets, so even these results flatte
 
 - **See where an estimate comes from.** The model is a simple one, a logistic regression, so the app can show exactly how much each price signal raised or lowered the risk.
 - **See how to test predictions fairly.** Each one uses only what was known at the time. While the app runs, it also saves a new prediction every day, before anyone knows what will happen.
-- **Try to build a better model in Python.** Further down you can read what has already failed, such as [learning from all markets together](#a-second-model-that-didnt-beat-it) and [adding the VIX](#the-vix-didnt-help-either), and [how to test yours](#if-you-try-another-model).
+- **Try to build a better model in Python.** Further down you can read what has already been tried without success, such as [learning from all markets together](#a-second-model-that-didnt-beat-it), [adding the VIX](#the-vix-didnt-help-either) and [using fewer signals](#fewer-signals-didnt-clearly-help), and [how to test yours](#if-you-try-another-model).
 
 You need Python and Node.js to run it, but no account. It doesn't place trades, and nothing here is financial advice. The project is open source under the MIT License, and [contributions](#contributing) are welcome.
 
@@ -190,9 +190,43 @@ The model was built while looking at the app's eight markets, so its results the
 
 Run `python scripts/new_markets_test.py` to see the full result. The rules are at the top of that file.
 
+### Fewer signals didn't clearly help
+
+Last month's swing alone had told days apart better than the model, so a simpler model might do better. In January 2027 the eight signals were swapped for three: how much prices had swung over the past week, month and six months. These are the same three as in the second model and the VIX test above. This time they learned from one market at a time, as in the VIX test, where they were 0.4 points ahead of the first model.
+
+On the sixteen markets already used, this was the best of seven simpler designs. It was then tested once on twelve new markets, and on twelve markets in older years, with the rules written down first.
+
+| Less error than always quoting the usual rate | First model | Three swings | Last month's swing alone |
+| --- | --- | --- | --- |
+| Sixteen markets used to choose the design, 2011 to 2026 | 2.9% | 4.3% | 4.0% |
+| Twelve new markets, 2011 to 2026 | 5.9% | 6.5% | 6.0% |
+| Twelve markets in older years, up to 1992 | 1.9% | 2.0% | 2.2% |
+
+The last column is a model that turns last month's swing into a percentage. Some markets are easier to predict than others, so compare the columns, not the rows. Without Citigroup, Shanghai and Bank of America, the first model's 5.9% would be 3.0%.
+
+**It didn't pass, so it was not added.** The average gain over the last two rows was 0.4 points. To see whether that hangs on a few bad months, the years were put together again 10,000 times from quarters drawn at random. The gain was above zero in 88% of them, and 95% was the pass mark. In the older years alone it was 66%, and 90% was needed. The older years had a mark of their own because only they are new: the twelve new markets went through the same crises as the sixteen used to choose the design.
+
+- **The gain shrank on prices it wasn't chosen on,** from 1.4 points to 0.4. The best of several designs usually looks better than it is, though this could also be chance.
+- **That doesn't show that three signals are no better.** If half of the 1.4 points were real, the test would still fail about one time in two.
+- **Its warnings were no better.** A fall followed 9.0 points more often after a warning than on other days, against 9.8 for the first model.
+
+The same prices say something about the first model and last month's swing too. These figures were worked out after the test, and the script doesn't print them all:
+
+- **The first model's risk was higher before falls in all twelve new markets,** by 3.9 points on average. In the older years it was higher in eleven of twelve, by 2.6.
+- **Its percentages were only useful in some markets.** In the older years it had 7% less error than the usual rate on the three share indexes, but about the same error on the nine companies. In the new markets it did slightly worse than the usual rate for Brazil's index and live cattle.
+- **Last month's swing told days apart better than the first model** in seven of the twelve new markets and nine of the twelve older ones, but only by about one point on average.
+
+The new markets were the main share indexes of China, France, Italy, Spain, Canada and Brazil, then Citigroup, Bank of America, AT&T, soybeans, sugar and live cattle. The older years were those of the S&P 500 from 1928, the Nasdaq Composite, the Nikkei 225 and nine companies of the 1962 Dow Jones average. Those nine are the ones Yahoo still has prices for, so they are mostly companies that survived. Run `python scripts/three_swings_test.py` to see the full result. The rules are at the top of that file.
+
 ### If you try another model
 
-Don't judge it on years and markets that have been seen: 2011 to 2026 for the eight built-in markets, 2011 to 2026 for the eight new ones above, and 1993 to 2006 for the three in the VIX test. Use other markets, or wait for new days. Compare it with last month's swing as well as with this model.
+Don't judge it on years and markets that have been seen:
+
+- 2011 to 2026 for the eight built-in markets, the eight in the first test on new markets and the twelve in the test of fewer signals
+- 1993 to 2006 for the three in the VIX test
+- the years up to 1992 for the twelve older ones
+
+Use other markets, or wait for new days. Compare it with last month's swing as well as with this model.
 
 ## Paper Trading
 
