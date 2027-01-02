@@ -2,12 +2,14 @@
 
 TradeMachine estimates how likely a market is to fall sharply within a month, using only its past prices. It's a web app that you run on your own computer. Use it to learn, not to trade.
 
+<p>
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/app-dark.png">
   <img alt="The app's first screen. It puts the risk of a 5% fall in the S&amp;P 500 at 24%, which is not enough for a warning. Below that are charts of the price and the risk since 2011. A row at the top shows the risk in all eight markets." src="docs/app-light.png">
 </picture>
+</p>
 
-For example, on December 31, 2026, it put the risk of the S&P 500 falling 5% or more within a month at 24%. In the years it had learned from, that happened 18% of the time. In every market, it gives a warning when the risk reaches 30%. The app shows the reasons for each estimate, and how often sharp falls really followed its warnings.
+For example, on December 31, 2026, it put the risk of the S&P 500 falling 5% or more within a month at 24%. In the years it had learned from, that happened 18% of the time. In every market, it gives a warning when the risk reaches 30%, unless you change that level. The app shows the reasons for each estimate, and how often sharp falls really followed its warnings.
 
 It follows four share indexes (the S&P 500, Nasdaq-100, Russell 2000 and Nikkei 225), two companies (Apple and Nvidia), gold and Bitcoin. What counts as sharp is 5% to 15%, depending on how much each one usually moves. You can also look up most other stocks and markets on Yahoo Finance that have more than five years of prices.
 
@@ -17,9 +19,9 @@ Not well enough to act on. This is how it did on past prices, up to December 202
 
 - **Its warnings look like more than luck in two of the eight markets.** In the Nasdaq-100, a sharp fall followed 36% of the days with a warning and 20% of the other days. For gold it was 32% and 16%. In the other six, including the S&P 500, the difference could be luck.
 - **Acting on them didn't pay.** In all eight, selling at every warning and buying back when it ended made less than just holding.
-- **A simpler sign did better.** The size of last month's price swings told risky days from calm ones better than the model in seven of the eight.
+- **A simpler sign did better.** The size of last month's price swings told risky days from calm ones better than TradeMachine's model in seven of the eight.
 
-The model was built while looking at these markets, so even these results flatter it. When it was later [tried on eight new ones](#tried-on-eight-new-markets), its risk was on average 2.7 points higher before sharp falls than before other days. That is a small difference, but unlikely to be luck. [How well it works](#how-well-it-works) has the details.
+The model was built while looking at these markets, so even these results flatter it. When it was later [tried on eight new ones](#tried-on-eight-new-markets), the risk it gave was on average 2.7 percentage points higher before sharp falls than before other days. That is a small difference, but unlikely to be luck. [How well it works](#how-well-it-works) has the details.
 
 ## What you can use it for
 
