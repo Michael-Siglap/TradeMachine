@@ -9,7 +9,7 @@ There are many ways you can contribute to this project:
 
 ### Reporting Bugs
 
-This section guides you through submitting a bug report. Before submitting a bug report, ensure the bug hasn't already been reported. When you are creating a bug report, please include as many details as possible. Fill out the required template, the information it asks for helps us resolve issues faster.
+This section guides you through submitting a bug report. Before submitting a bug report, ensure the bug hasn't already been reported. When you are creating a bug report, please include as many details as possible.
 
 ### Suggesting Enhancements
 
@@ -26,9 +26,8 @@ The process described here has several goals:
 
 Please follow these steps to have your contribution considered by the maintainers:
 
-1. Follow all instructions in the template
-2. Follow the styleguides
-3. After you submit your pull request, verify that all status checks are passing
+1. Follow the styleguides
+2. After you submit your pull request, verify that all status checks are passing
 
 ### Styleguides
 
