@@ -39,7 +39,8 @@ OLDEST_PRICES = timedelta(minutes=10)
 
 # day: the last completed day the call is based on.
 # trade_after: the last day whose close could be known when it was saved, going
-#     by the market's hours. The call is traded at the first close after this.
+#     by the market's hours. The call is traded at the first close after this,
+#     or later if saved_at shows that one was known by then too.
 COLUMNS = ["day", "trade_after", "saved_at", "close", "risk", "fall_size", "own"]
 
 log = logging.getLogger("uvicorn.error")

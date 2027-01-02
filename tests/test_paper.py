@@ -80,6 +80,13 @@ def test_a_saved_call_is_never_changed(yahoo, close, monkeypatch):
     assert (paper.PAPER_DIR / "TEST.csv").read_bytes() == saved
 
 
+def test_each_new_day_adds_a_call(yahoo, close):
+    for known in (close.iloc[:-1], close):
+        yahoo["market"] = make_market(known)
+        assert paper.save_todays_call("TEST")
+    assert paper.read_calls("TEST")["day"].tolist() == close.index[-2:].tolist()
+
+
 def test_saving_every_day_gives_the_same_result_as_the_backtest(close):
     first = len(close) - 40
     for end in range(first, len(close) + 1):

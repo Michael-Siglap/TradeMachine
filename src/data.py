@@ -7,7 +7,7 @@ import os
 import re
 import threading
 from dataclasses import dataclass, replace
-from datetime import date, datetime, time, timedelta, timezone
+from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 
 import pandas as pd
@@ -131,14 +131,14 @@ def last_closed_day(market: Market, now: datetime) -> date:
         return max(last, now.astimezone(timezone.utc).date())
     # Take only the hours from Yahoo, and the day from the market's own clock.
     # When Yahoo lacks a day's price, its latest session may be too old as well.
-    clock = pd.Timestamp(now).tz_convert(session["end"].tz)
-    closes = session["end"].time()
+    start, end = (session[key].tz_localize(None) for key in ("start", "end"))
+    closes = end - start.normalize()  # Hours after the day began.
     # Yahoo labels some futures ALTSYMBOL, so look at the symbol too.
     if market.kind == "FUTURE" or market.symbol.endswith("=F"):
         # Yahoo says futures trade until midnight. In fact they stop at 17:00.
-        closes = min(closes, time(17))
-    today = clock.date()
-    return max(last, today if clock.time() >= closes else today - timedelta(days=1))
+        closes = min(closes, pd.Timedelta(hours=17))
+    clock = pd.Timestamp(now).tz_convert(session["end"].tz).tz_localize(None)
+    return max(last, (clock - closes).date())
 
 
 def _fetch(symbol: str) -> Market:
