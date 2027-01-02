@@ -156,6 +156,50 @@ def test_a_close_counts_as_known_even_before_yahoo_has_it(
     assert str(last_closed_day(market, now)) == closed_through
 
 
+@pytest.mark.parametrize("session_day", ["2024-01-05", "2024-01-09"])
+@pytest.mark.parametrize(
+    ("zone", "now", "closed_through"),
+    [
+        ("America/New_York", "2024-01-08 15:59", "2024-01-07"),
+        ("America/New_York", "2024-01-08 16:00", "2024-01-08"),
+        ("America/New_York", "2024-01-09 08:00", "2024-01-08"),
+        ("America/New_York", "2024-01-09 15:59", "2024-01-08"),
+        # Still Monday in UTC, so only the market's own clock shows it.
+        ("Asia/Tokyo", "2024-01-09 00:30", "2024-01-08"),
+    ],
+)
+def test_a_close_that_yahoo_lacks_counts_as_known(
+    session_day, zone, now, closed_through
+):
+    # Yahoo's prices stop at Friday the 5th, and Monday's close is missing. Its
+    # latest session may be just as old, or already the next one.
+    friday = pd.DataFrame({"Close": [1.0]}, pd.DatetimeIndex(["2024-01-05"]))
+    session = {
+        "start": pd.Timestamp(f"{session_day} 09:30", tz=zone),
+        "end": pd.Timestamp(f"{session_day} 16:00", tz=zone),
+    }
+    market = replace(make_market(0), prices=friday, session=session)
+    now = pd.Timestamp(now, tz=zone).tz_convert("UTC")
+    assert str(last_closed_day(market, now)) == closed_through
+
+
+@pytest.mark.parametrize(
+    ("start", "end", "now", "closed_through"),
+    [
+        ("2024-01-04 00:00", "2024-01-05 00:00", "2024-01-04 23:59", "2024-01-03"),
+        ("2024-01-04 00:00", "2024-01-05 00:00", "2024-01-05 00:00", "2024-01-04"),
+        ("2024-01-04 09:00", "2024-01-05 02:00", "2024-01-05 01:59", "2024-01-03"),
+        ("2024-01-04 09:00", "2024-01-05 02:00", "2024-01-05 02:00", "2024-01-04"),
+    ],
+)
+def test_a_session_can_end_at_midnight_or_later(start, end, now, closed_through):
+    start, end, now = (pd.Timestamp(t, tz="UTC") for t in (start, end, now))
+    prices = pd.DataFrame({"Close": [1.0]}, pd.DatetimeIndex(["2024-01-02"]))
+    session = {"start": start, "end": end}
+    market = replace(make_market(0), prices=prices, session=session)
+    assert str(last_closed_day(market, now)) == closed_through
+
+
 def test_without_market_hours_today_counts_as_closed():
     now = datetime(2024, 1, 4, 3, 0, tzinfo=timezone.utc)
     assert str(last_closed_day(make_market(0), now)) == "2024-01-04"

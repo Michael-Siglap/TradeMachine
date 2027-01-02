@@ -38,8 +38,9 @@ CHECK_EVERY = 60 * 60  # Seconds.
 OLDEST_PRICES = timedelta(minutes=10)
 
 # day: the last completed day the call is based on.
-# trade_after: the last day whose close could be known when it was saved. The
-#     call is traded at the first close after this.
+# trade_after: the last day whose close could be known when it was saved, going
+#     by the market's hours. The call is traded at the first close after this,
+#     or later if saved_at shows that one was known by then too.
 COLUMNS = ["day", "trade_after", "saved_at", "close", "risk", "fall_size", "own"]
 
 log = logging.getLogger("uvicorn.error")
@@ -130,17 +131,17 @@ def follow_calls(
     """
     if calls.empty:
         return None
-    started = calls["trade_after"].min()
-    before = close.index[close.index <= started]
+    known = _last_known_day(calls)
+    before = close.index[close.index <= known.min()]
     if before.empty:
         return None
     close = close[before[-1] :]
     # Each call counts from the last close known when it was saved, until the
     # next call replaces it. That close is an earlier day if the call was saved
     # on a weekend or a holiday.
-    known = close.index.searchsorted(calls["trade_after"], side="right") - 1
+    positions = close.index.searchsorted(known, side="right") - 1
     own = np.zeros(len(close), dtype=bool)
-    for position, call in zip(known, calls["own"], strict=True):
+    for position, call in zip(positions, calls["own"], strict=True):
         own[position:] = call
     wanted = pd.Series(own, close.index)
 
@@ -163,10 +164,7 @@ def judge_calls(close: pd.Series, calls: pd.DataFrame) -> pd.DataFrame:
     """
     day = pd.DatetimeIndex(calls["day"])
     worst = worst_drop_ahead(close).reindex(day).to_numpy(float)
-    # Yahoo can be slow to publish a close, so go by the clock as well.
-    saved_on = pd.DatetimeIndex(pd.to_datetime(calls["saved_at"], utc=True))
-    yesterday = saved_on.tz_localize(None).normalize() - pd.Timedelta(days=1)
-    known = np.maximum(pd.DatetimeIndex(calls["trade_after"]), yesterday)
+    known = _last_known_day(calls)
     days = close.index
     return pd.DataFrame(
         {
@@ -216,6 +214,17 @@ def keep_saving() -> None:
             except Exception:  # One bad market must not stop the others.
                 log.exception("Paper trading: couldn't save a call for %s", symbol)
         time.sleep(CHECK_EVERY)
+
+
+def _last_known_day(calls: pd.DataFrame) -> pd.DatetimeIndex:
+    """The last day whose close could be known when each call was saved.
+
+    Yahoo can be slow to publish a close, or even to say that there was one. So
+    go by the clock as well: at midnight UTC, every market's day before is over.
+    """
+    saved_on = pd.DatetimeIndex(pd.to_datetime(calls["saved_at"], utc=True))
+    yesterday = saved_on.tz_localize(None).normalize() - pd.Timedelta(days=1)
+    return np.maximum(pd.DatetimeIndex(calls["trade_after"]), yesterday)
 
 
 def _path(symbol: str) -> Path:

@@ -121,19 +121,24 @@ def last_closed_day(market: Market, now: datetime) -> date:
 
     That is usually the last day in the market's prices, which are all
     completed days. It is a later day if that one has closed since the prices
-    were loaded, or if it has closed but Yahoo hasn't published its price.
+    were loaded, or if it has closed but Yahoo hasn't published its price. It
+    can be a day without trading, such as a Sunday.
     """
     last = market.prices.index[-1].date()
     session = market.session
     if not session:
         # Nothing says when this market closes, so today may be over already.
         return max(last, now.astimezone(timezone.utc).date())
-    day, closes = session["start"].date(), session["end"]
+    # Take only the hours from Yahoo, and the day from the market's own clock.
+    # When Yahoo lacks a day's price, its latest session may be too old as well.
+    start, end = (session[key].tz_localize(None) for key in ("start", "end"))
+    closes = end - start.normalize()  # Hours after the day began.
     # Yahoo labels some futures ALTSYMBOL, so look at the symbol too.
     if market.kind == "FUTURE" or market.symbol.endswith("=F"):
         # Yahoo says futures trade until midnight. In fact they stop at 17:00.
-        closes = min(closes, session["start"].normalize() + pd.Timedelta(hours=17))
-    return max(last, day) if now >= closes else last
+        closes = min(closes, pd.Timedelta(hours=17))
+    clock = pd.Timestamp(now).tz_convert(session["end"].tz).tz_localize(None)
+    return max(last, (clock - closes).date())
 
 
 def _fetch(symbol: str) -> Market:
